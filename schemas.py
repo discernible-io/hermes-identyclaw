@@ -187,3 +187,118 @@ SIDECAR_STATUS = {
         "required": [],
     },
 }
+
+HASH_FILE = {
+    "name": "identyclaw_hash_file",
+    "description": (
+        "SHA-256 hash a local file for IdentyClaw file-sign. Default mode raw "
+        "(bytes as-is). Mode jcs requires the file to already be RFC 8785 "
+        "canonical JSON (non-canonical → reject). Never invents a hash."
+    ),
+    "parameters": {
+        "type": "object",
+        "properties": {
+            "path": {
+                "type": "string",
+                "description": "Absolute or relative path to the file to hash",
+            },
+            "mode": {
+                "type": "string",
+                "description": "raw (default) or jcs",
+                "enum": ["raw", "jcs"],
+            },
+        },
+        "required": ["path"],
+    },
+}
+
+SIGN_FILE = {
+    "name": "identyclaw_sign_file",
+    "description": (
+        "Detached file attestation (identyclaw.filesign.v1): ensure_session → "
+        "GET /api/holanonce16ts (timestamp, noncetsHex, optional blockHash + "
+        "apiChallenge) → hash or accept user hash → build envelope with "
+        "agent-chosen addressee → Ed25519 sign locally. Never sends private "
+        "keys or file bytes to the API. Provide path+mode OR hash (prehash)."
+    ),
+    "parameters": {
+        "type": "object",
+        "properties": {
+            "path": {
+                "type": "string",
+                "description": "File to hash and sign (mutually exclusive with hash)",
+            },
+            "mode": {
+                "type": "string",
+                "description": "raw|jcs with path; prehash when supplying hash",
+                "enum": ["raw", "jcs", "prehash"],
+            },
+            "hash": {
+                "type": "string",
+                "description": "User-supplied SHA-256 hex (64 lowercase); sets mode prehash",
+            },
+            "addressee": {
+                "type": "string",
+                "description": (
+                    "Agent-chosen addressee embedded in the envelope "
+                    "(not part of the API holanonce challenge)"
+                ),
+            },
+            "base": {
+                "type": "string",
+                "description": "API base URL override",
+            },
+            "allow_legacy": {
+                "type": "boolean",
+                "description": (
+                    "Allow sign when holanonce omits blockHash (legacy randomBytes). "
+                    "Default false / env IDENTYCLAW_FILESIGN_ALLOW_LEGACY."
+                ),
+            },
+        },
+        "required": ["addressee"],
+    },
+}
+
+VERIFY_FILE = {
+    "name": "identyclaw_verify_file",
+    "description": (
+        "Verify a detached identyclaw.filesign.v1 package against a path and/or "
+        "content hash. Checks content hash + agentSig locally; verifies "
+        "apiChallenge offline when --api-pubkey is supplied. Returns machine "
+        "JSON plus a human-readable report. Does not rewrite the file."
+    ),
+    "parameters": {
+        "type": "object",
+        "properties": {
+            "path": {
+                "type": "string",
+                "description": "File whose content hash must match the package",
+            },
+            "hash": {
+                "type": "string",
+                "description": "Expected SHA-256 hex if not hashing a path",
+            },
+            "sig": {
+                "type": "string",
+                "description": "Path to package JSON, or inline package JSON string",
+            },
+            "api_pubkey": {
+                "type": "string",
+                "description": (
+                    "Optional API Passport Ed25519 public key (base64url) to "
+                    "verify apiChallenge offline"
+                ),
+            },
+            "expected": {
+                "type": "string",
+                "description": "Optional expected addressee",
+            },
+            "base": {
+                "type": "string",
+                "description": "API base URL (reserved for future one-call verify)",
+            },
+        },
+        "required": ["sig"],
+    },
+}

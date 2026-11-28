@@ -26,6 +26,7 @@ import {
   me,
 } from "../src/lib/session.mjs";
 import { createHolaLine, verifyHolaLine } from "../src/lib/hola.mjs";
+import { hashFile, signFile, verifyFile } from "../src/lib/file-sign.mjs";
 
 const PURCHASE_URL = "https://purchase.identyclaw.com";
 const PASTE_HINT =
@@ -51,6 +52,12 @@ Commands:
   request METHOD /api/path [--body JSON] [--base URL]
   create_hola [--recipient ID] [--base URL]
   verify_hola --hola '...' [--expected MUNDO] [--base URL]
+  hash_file --path FILE [--mode raw|jcs]
+  sign_file (--path FILE [--mode raw|jcs] | --hash HEX) --addressee ID
+            [--out FILE] [--base URL] [--allow-legacy]
+            (holanonce HMAC noncetsHex + optional apiChallenge/blockHash; sign local)
+  verify_file (--path FILE | --hash HEX) --sig PKG.json [--api-pubkey B64URL]
+              [--expected ADDRESSEE] [--base URL]
 `);
 }
 
@@ -59,12 +66,20 @@ function parseArgs(argv) {
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === "--force") args.force = true;
+    else if (a === "--allow-legacy") args.allowLegacy = true;
     else if (a === "--base" && argv[i + 1]) args.base = argv[++i];
     else if (a === "--body" && argv[i + 1]) args.body = argv[++i];
     else if (a === "--recipient" && argv[i + 1]) args.recipient = argv[++i];
     else if (a === "--hola" && argv[i + 1]) args.hola = argv[++i];
     else if (a === "--expected" && argv[i + 1]) args.expected = argv[++i];
     else if (a === "--credentials" && argv[i + 1]) args.credentials = argv[++i];
+    else if (a === "--path" && argv[i + 1]) args.path = argv[++i];
+    else if (a === "--mode" && argv[i + 1]) args.mode = argv[++i];
+    else if (a === "--hash" && argv[i + 1]) args.hash = argv[++i];
+    else if (a === "--addressee" && argv[i + 1]) args.addressee = argv[++i];
+    else if (a === "--out" && argv[i + 1]) args.out = argv[++i];
+    else if (a === "--sig" && argv[i + 1]) args.sig = argv[++i];
+    else if (a === "--api-pubkey" && argv[i + 1]) args.apiPubkey = argv[++i];
     else if (a === "--help" || a === "-h") args.help = true;
     else args._.push(a);
   }
@@ -259,6 +274,51 @@ export async function runCli(argv = process.argv.slice(2)) {
           })
         );
         break;
+      case "hash_file": {
+        if (!args.path) throw new Error("--path required");
+        print(await hashFile(args.path, { mode: args.mode || "raw" }));
+        break;
+      }
+      case "sign_file": {
+        if (!args.addressee) throw new Error("--addressee required");
+        const result = await signFile({
+          path: args.path || null,
+          hash: args.hash || null,
+          mode: args.mode || null,
+          addressee: args.addressee,
+          baseUrl,
+          credentialsPath: args.credentials || null,
+          allowLegacy: args.allowLegacy ? true : null,
+        });
+        if (args.out) {
+          fs.writeFileSync(
+            args.out,
+            JSON.stringify(result.package, null, 2) + "\n",
+            { encoding: "utf8", mode: 0o600 }
+          );
+          print({ ok: true, out: args.out, watermark: result.watermark });
+        } else {
+          print(result);
+        }
+        break;
+      }
+      case "verify_file": {
+        if (!args.sig) throw new Error("--sig required (package JSON path or inline JSON)");
+        if (!args.path && !args.hash) {
+          throw new Error("provide --path and/or --hash");
+        }
+        const report = await verifyFile({
+          path: args.path || null,
+          hash: args.hash || null,
+          sig: args.sig,
+          apiPublicKey: args.apiPubkey || null,
+          expectedAddressee: args.expected || null,
+        });
+        print(report);
+        if (report.human) console.error(report.human);
+        if (!report.verified) process.exit(1);
+        break;
+      }
       default:
         usage();
         process.exit(1);

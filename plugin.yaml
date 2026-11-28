@@ -20,6 +20,9 @@ provides_tools:
   - identyclaw_request
   - identyclaw_create_hola
   - identyclaw_verify_hola
+  - identyclaw_hash_file
+  - identyclaw_sign_file
+  - identyclaw_verify_file
   - identyclaw_sidecar_status
 requires_env: []
 optional_env:

@@ -13,6 +13,9 @@
  *        { payload, signature, timestamp, publicKey } → { isValid, … }
  *   GET  /api/login/timestamp
  *   POST /api/login          (peer inbound login via RoditClient.login_client)
+ *   POST /v1/hash_file       { path, mode? }
+ *   POST /v1/sign_file       { path?, hash?, mode?, addressee, baseUrl?, allowLegacy? }
+ *   POST /v1/verify_file     { path?, hash?, package|sig, apiPublicKey?, expectedAddressee? }
  */
 import http from "node:http";
 import {
@@ -29,6 +32,7 @@ import {
 } from "./lib/rodit.mjs";
 import { listSessions, ensureSession, logout } from "./lib/session.mjs";
 import { ensureRoditCredentialEnv, defaultBaseUrl } from "./lib/paths.mjs";
+import { hashFile, signFile, verifyFile } from "./lib/file-sign.mjs";
 
 const DEFAULT_HOST = "127.0.0.1";
 const DEFAULT_PORT = Number(process.env.IDENTYCLAW_AUTH_PORT || 9910);
@@ -213,6 +217,53 @@ export function createAuthServer({ host = DEFAULT_HOST, port = DEFAULT_PORT } = 
         });
         await client.login_client(expressReq, wrapExpressLikeResponse(res, sendJson));
         return;
+      }
+
+      if (method === "POST" && path === "/v1/hash_file") {
+        const body = await readJsonBody(req);
+        if (!body.path) {
+          return sendJson(res, 400, { ok: false, error: "path required" });
+        }
+        const result = await hashFile(body.path, { mode: body.mode || "raw" });
+        return sendJson(res, 200, result);
+      }
+
+      if (method === "POST" && path === "/v1/sign_file") {
+        const body = await readJsonBody(req);
+        if (!body.addressee) {
+          return sendJson(res, 400, { ok: false, error: "addressee required" });
+        }
+        const result = await signFile({
+          path: body.path || null,
+          hash: body.hash || null,
+          mode: body.mode || null,
+          addressee: body.addressee,
+          baseUrl: body.baseUrl || defaultBaseUrl(),
+          credentialsPath: body.credentialsPath || null,
+          allowLegacy: body.allowLegacy ? true : null,
+          filename: body.filename || null,
+          mediaType: body.mediaType || null,
+        });
+        return sendJson(res, 200, result);
+      }
+
+      if (method === "POST" && path === "/v1/verify_file") {
+        const body = await readJsonBody(req);
+        const pkg = body.package || body.sig;
+        if (!pkg) {
+          return sendJson(res, 400, { ok: false, error: "package or sig required" });
+        }
+        if (!body.path && !body.hash) {
+          return sendJson(res, 400, { ok: false, error: "path and/or hash required" });
+        }
+        const report = await verifyFile({
+          path: body.path || null,
+          hash: body.hash || null,
+          sig: pkg,
+          apiPublicKey: body.apiPublicKey || null,
+          expectedAddressee: body.expectedAddressee || body.expected || null,
+        });
+        return sendJson(res, report.verified ? 200 : 400, report);
       }
 
       if (method === "POST" && path === "/v1/send_webhook") {

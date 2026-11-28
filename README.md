@@ -75,8 +75,30 @@ bash "$HERMES_HOME/plugins/identyclaw-auth/scripts/install-stock-hermes.sh" \
 | `hermes identyclaw list_sessions` | Cached hosts (no JWTs) |
 | `hermes identyclaw request METHOD /api/path` | Bearer-injected API call |
 | `hermes identyclaw create_hola` / `verify_hola` | HOLA handshake |
+| `hermes identyclaw hash_file` | SHA-256 content hash (`raw` \| `jcs`) |
+| `hermes identyclaw sign_file` | Detached file-sign (`identyclaw.filesign.v1`, local Ed25519) |
+| `hermes identyclaw verify_file` | Verify package + human-readable report |
 | `hermes identyclaw install-deps` | `npm ci` + auto-create NEAR account if missing |
 | `hermes identyclaw sidecar start\|stop\|status\|ensure` | Sidecar lifecycle |
+
+### File hashing & signing
+
+Agent signs **locally** after `GET /api/holanonce16ts` (HMAC `noncetsHex` for HOLA
+compatibility; optional `blockHash` + `apiChallenge` for verify-without-API).
+Addressee is chosen by the agent and embedded in the envelope — not sent to holanonce.
+Original file bytes are never rewritten. Profile: `identyclaw.filesign.v1` (Passport-native;
+not X.509 / AdES). No mintcontract writes for timestamps.
+
+```bash
+hermes identyclaw hash_file --path ./report.bin
+hermes identyclaw sign_file --path ./report.bin --addressee PEERTOKENID --out report.sig.json
+hermes identyclaw verify_file --path ./report.bin --sig report.sig.json
+# Offline apiChallenge check when you have the API Passport pubkey:
+# hermes identyclaw verify_file --path ./report.bin --sig report.sig.json --api-pubkey …
+```
+
+Signing refuses when holanonce omits `blockHash` unless
+`IDENTYCLAW_FILESIGN_ALLOW_LEGACY=1` or `--allow-legacy` (dev only).
 
 Direct Node entrypoints still work for debugging:
 
@@ -97,6 +119,9 @@ NEAR_CREDENTIALS_FILE_PATH=/path/to/near.json node bin/sidecar.mjs --port 9910
 | POST | `/v1/login_server` | outbound peer login |
 | POST | `/v1/authenticate_webhook` | Ed25519 webhook verify |
 | GET/POST | `/api/login/timestamp`, `/api/login` | peer inbound login |
+| POST | `/v1/hash_file` | `{ path, mode? }` → SHA-256 |
+| POST | `/v1/sign_file` | path/hash + addressee → detached package (local sign) |
+| POST | `/v1/verify_file` | path/hash + package → machine + human report |
 
 Binds **127.0.0.1** only. Never prints full JWTs from the CLI.
 

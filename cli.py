@@ -59,6 +59,35 @@ def _setup_argparse(subparser) -> None:
     p_vh.add_argument("--expected", default=None)
     p_vh.add_argument("--base", default=None)
 
+    p_hf = subs.add_parser("hash_file", help="SHA-256 hash a file (raw|jcs)")
+    p_hf.add_argument("--path", required=True)
+    p_hf.add_argument("--mode", default=None, choices=["raw", "jcs"])
+
+    p_sf = subs.add_parser(
+        "sign_file",
+        help="Detached file-sign (local Ed25519 + holanonce watermark)",
+    )
+    p_sf.add_argument("--path", default=None)
+    p_sf.add_argument("--hash", default=None, help="User-supplied SHA-256 hex (prehash)")
+    p_sf.add_argument("--mode", default=None, choices=["raw", "jcs", "prehash"])
+    p_sf.add_argument("--addressee", required=True)
+    p_sf.add_argument("--out", default=None, help="Write package JSON to path")
+    p_sf.add_argument("--base", default=None)
+    p_sf.add_argument("--credentials", default=None)
+    p_sf.add_argument(
+        "--allow-legacy",
+        action="store_true",
+        help="Allow sign when holanonce omits blockHash",
+    )
+
+    p_vf = subs.add_parser("verify_file", help="Verify detached file-sign package")
+    p_vf.add_argument("--path", default=None)
+    p_vf.add_argument("--hash", default=None)
+    p_vf.add_argument("--sig", required=True, help="Package JSON path or inline JSON")
+    p_vf.add_argument("--api-pubkey", default=None, dest="api_pubkey")
+    p_vf.add_argument("--expected", default=None, help="Expected addressee")
+    p_vf.add_argument("--base", default=None)
+
     subs.add_parser(
         "install-deps",
         help=(
@@ -82,7 +111,7 @@ def _handle(args) -> None:
     if not cmd:
         print(
             "Usage: hermes identyclaw <enroll|ensure_session|logout|me|list_sessions|request|"
-            "create_hola|verify_hola|install-deps|sidecar|status> …",
+            "create_hola|verify_hola|hash_file|sign_file|verify_file|install-deps|sidecar|status> …",
             file=sys.stderr,
         )
         sys.exit(2)
@@ -165,6 +194,38 @@ def _handle(args) -> None:
             argv.extend(["--credentials", args.credentials])
     elif cmd == "verify_hola":
         argv.extend(["--hola", args.hola])
+        if getattr(args, "expected", None):
+            argv.extend(["--expected", args.expected])
+        if getattr(args, "base", None):
+            argv.extend(["--base", args.base])
+    elif cmd == "hash_file":
+        argv.extend(["--path", args.path])
+        if getattr(args, "mode", None):
+            argv.extend(["--mode", args.mode])
+    elif cmd == "sign_file":
+        argv.extend(["--addressee", args.addressee])
+        if getattr(args, "path", None):
+            argv.extend(["--path", args.path])
+        if getattr(args, "hash", None):
+            argv.extend(["--hash", args.hash])
+        if getattr(args, "mode", None):
+            argv.extend(["--mode", args.mode])
+        if getattr(args, "out", None):
+            argv.extend(["--out", args.out])
+        if getattr(args, "base", None):
+            argv.extend(["--base", args.base])
+        if getattr(args, "credentials", None):
+            argv.extend(["--credentials", args.credentials])
+        if getattr(args, "allow_legacy", False):
+            argv.append("--allow-legacy")
+    elif cmd == "verify_file":
+        argv.extend(["--sig", args.sig])
+        if getattr(args, "path", None):
+            argv.extend(["--path", args.path])
+        if getattr(args, "hash", None):
+            argv.extend(["--hash", args.hash])
+        if getattr(args, "api_pubkey", None):
+            argv.extend(["--api-pubkey", args.api_pubkey])
         if getattr(args, "expected", None):
             argv.extend(["--expected", args.expected])
         if getattr(args, "base", None):

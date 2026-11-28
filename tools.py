@@ -100,3 +100,60 @@ def identyclaw_sidecar_status(args: dict, **kwargs) -> str:
     if args.get("ensure"):
         return _dumps(node_bridge.ensure_sidecar_running())
     return _dumps(node_bridge.sidecar_status())
+
+
+def identyclaw_hash_file(args: dict, **kwargs) -> str:
+    path = str(args.get("path") or "").strip()
+    if not path:
+        return _dumps({"ok": False, "error": "path is required"})
+    argv = ["hash_file", "--path", path]
+    if args.get("mode"):
+        argv.extend(["--mode", str(args["mode"])])
+    return _dumps(node_bridge.run_idcp(argv))
+
+
+def identyclaw_sign_file(args: dict, **kwargs) -> str:
+    addressee = str(args.get("addressee") or "").strip()
+    if not addressee:
+        return _dumps({"ok": False, "error": "addressee is required"})
+    path = args.get("path")
+    digest = args.get("hash")
+    if bool(path) == bool(digest):
+        return _dumps(
+            {
+                "ok": False,
+                "error": "provide exactly one of path or hash",
+            }
+        )
+    argv = ["sign_file", "--addressee", addressee]
+    if path:
+        argv.extend(["--path", str(path)])
+    if digest:
+        argv.extend(["--hash", str(digest)])
+    if args.get("mode"):
+        argv.extend(["--mode", str(args["mode"])])
+    if args.get("base"):
+        argv.extend(["--base", str(args["base"])])
+    if args.get("allow_legacy"):
+        argv.append("--allow-legacy")
+    return _dumps(node_bridge.run_idcp(argv))
+
+
+def identyclaw_verify_file(args: dict, **kwargs) -> str:
+    sig = str(args.get("sig") or "").strip()
+    if not sig:
+        return _dumps({"ok": False, "error": "sig is required"})
+    if not args.get("path") and not args.get("hash"):
+        return _dumps({"ok": False, "error": "provide path and/or hash"})
+    argv = ["verify_file", "--sig", sig]
+    if args.get("path"):
+        argv.extend(["--path", str(args["path"])])
+    if args.get("hash"):
+        argv.extend(["--hash", str(args["hash"])])
+    if args.get("api_pubkey"):
+        argv.extend(["--api-pubkey", str(args["api_pubkey"])])
+    if args.get("expected"):
+        argv.extend(["--expected", str(args["expected"])])
+    if args.get("base"):
+        argv.extend(["--base", str(args["base"])])
+    return _dumps(node_bridge.run_idcp(argv))

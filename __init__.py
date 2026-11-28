@@ -50,6 +50,9 @@ def register(ctx) -> None:
         ("identyclaw_request", schemas.REQUEST, tools.identyclaw_request),
         ("identyclaw_create_hola", schemas.CREATE_HOLA, tools.identyclaw_create_hola),
         ("identyclaw_verify_hola", schemas.VERIFY_HOLA, tools.identyclaw_verify_hola),
+        ("identyclaw_hash_file", schemas.HASH_FILE, tools.identyclaw_hash_file),
+        ("identyclaw_sign_file", schemas.SIGN_FILE, tools.identyclaw_sign_file),
+        ("identyclaw_verify_file", schemas.VERIFY_FILE, tools.identyclaw_verify_file),
         ("identyclaw_sidecar_status", schemas.SIDECAR_STATUS, tools.identyclaw_sidecar_status),
     )
     for name, schema, handler in registrations:

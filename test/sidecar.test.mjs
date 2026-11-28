@@ -89,6 +89,36 @@ describe("auth sidecar HTTP surface", () => {
     }
   });
 
+  it("hashes a local file via /v1/hash_file", async () => {
+    const os = await import("node:os");
+    const path = await import("node:path");
+    const fs = await import("node:fs");
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "filesign-side-"));
+    const filePath = path.join(dir, "a.bin");
+    fs.writeFileSync(filePath, "abc");
+    const svc = createAuthServer({ host: "127.0.0.1", port: 0 });
+    await new Promise((resolve, reject) => {
+      svc.server.listen(0, "127.0.0.1", () => resolve());
+      svc.server.once("error", reject);
+    });
+    const { port } = svc.server.address();
+    try {
+      const res = await fetch(`http://127.0.0.1:${port}/v1/hash_file`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ path: filePath, mode: "raw" }),
+      });
+      assert.equal(res.status, 200);
+      const body = await res.json();
+      assert.equal(body.ok, true);
+      assert.equal(body.hashAlg, "sha256");
+      assert.match(body.hash, /^[0-9a-f]{64}$/);
+    } finally {
+      await new Promise((resolve) => svc.server.close(resolve));
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
   it("exposes /api/login/timestamp without Passport", async () => {
     const svc = createAuthServer({ host: "127.0.0.1", port: 0 });
     await new Promise((resolve, reject) => {

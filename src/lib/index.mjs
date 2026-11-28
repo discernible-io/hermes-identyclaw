@@ -13,6 +13,21 @@ export {
 export { ensureSession, logout, apiRequest, me, listSessions } from "./session.mjs";
 export { createHolaLine, verifyHolaLine } from "./hola.mjs";
 export {
+  FILESIGN_PROFILE,
+  HASH_ALG,
+  MODES,
+  hashFile,
+  fetchHolanonce,
+  buildEnvelope,
+  signEnvelope,
+  signFile,
+  verifyFile,
+  verifyPackage,
+  verifyApiChallenge,
+  apiChallengeMessage,
+} from "./file-sign.mjs";
+export { canonicalize, parseCanonicalJson } from "./jcs.mjs";
+export {
   validateInboundJwt,
   loginServerToPeer,
   getServerClient,
