@@ -262,6 +262,8 @@ export function createAuthServer({ host = DEFAULT_HOST, port = DEFAULT_PORT } = 
           sig: pkg,
           apiPublicKey: body.apiPublicKey || null,
           expectedAddressee: body.expectedAddressee || body.expected || null,
+          baseUrl: body.baseUrl || body.base || undefined,
+          skipHmacApi: body.skipHmacApi === true,
         });
         return sendJson(res, report.verified ? 200 : 400, report);
       }

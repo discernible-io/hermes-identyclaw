@@ -25,6 +25,8 @@ export {
   verifyPackage,
   verifyApiChallenge,
   apiChallengeMessage,
+  fetchApiPubkey,
+  checkHmacIssuance,
 } from "./file-sign.mjs";
 export { canonicalize, parseCanonicalJson } from "./jcs.mjs";
 export {

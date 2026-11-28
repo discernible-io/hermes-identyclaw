@@ -58,6 +58,7 @@ Commands:
             (holanonce HMAC noncetsHex + optional apiChallenge/blockHash; sign local)
   verify_file (--path FILE | --hash HEX) --sig PKG.json [--api-pubkey B64URL]
               [--expected ADDRESSEE] [--base URL]
+              (fetches /api/filesign/api-pubkey when needed; HMAC via /api/filesign/check-hmac)
 `);
 }
 
@@ -313,6 +314,7 @@ export async function runCli(argv = process.argv.slice(2)) {
           sig: args.sig,
           apiPublicKey: args.apiPubkey || null,
           expectedAddressee: args.expected || null,
+          baseUrl: args.base || defaultBaseUrl(),
         });
         print(report);
         if (report.human) console.error(report.human);

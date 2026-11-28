@@ -93,7 +93,8 @@ not X.509 / AdES). No mintcontract writes for timestamps.
 hermes identyclaw hash_file --path ./report.bin
 hermes identyclaw sign_file --path ./report.bin --addressee PEERTOKENID --out report.sig.json
 hermes identyclaw verify_file --path ./report.bin --sig report.sig.json
-# Offline apiChallenge check when you have the API Passport pubkey:
+# Fetches GET /api/filesign/api-pubkey when apiChallenge is present; else POST /api/filesign/check-hmac.
+# Optional explicit pubkey:
 # hermes identyclaw verify_file --path ./report.bin --sig report.sig.json --api-pubkey …
 ```
 

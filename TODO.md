@@ -8,8 +8,9 @@ Track outstanding work to make this plugin compliant with **Specification: Deter
 
 | Owner | Item |
 |-------|------|
-| API | One-call file-sign verify (HMAC re-derive when no `apiChallenge`) |
-| API | HOLA verify dual-run when HMAC + `blockHash` become mandatory |
+| API | Thin `POST /api/filesign/check-hmac` + `GET /api/filesign/api-pubkey` (full one-call verify is a **non-goal**) | **Done** |
+| API | HOLA verify dual-run when client supplies `blockHash` | **Done** (`dual` / `require`) |
+| Plugin | Wire `check-hmac` / fetch `api-pubkey` in `verifyFile` | **Done** |
 | API | Key@time resolution for `keyRef` / Passport (consume mint / `rodit_transfer`) |
 | API | LTV / append-only evidence store |
 | Plugin (later) | Domain-separated signing key enrollment + tests |
@@ -141,12 +142,8 @@ Plugin calls via host-login JWT.
 
 - [x] Plugin offline path: content hash + agentSig + optional `apiChallenge` with `--api-pubkey`
 - [x] Machine + human report (plugin-local)
-- [ ] API one-call endpoint (not in swagger yet) covering:
-  1. Agent **key state @ `timestamp`** for `roditId`
-  2. **AgentSig** over canonical envelope
-  3. **Challenge:** re-derive HMAC (`K_api`) and/or verify **`apiChallenge`**
-  4. Optional: NEAR `get-block(blockHash)` + skew vs `timestamp`
-  5. **Content hash** match when bytes/hash supplied
+- [x] API thin HMAC + api-pubkey (idclawserver); plugin wires `check-hmac` / fetches pubkey
+- [ ] Full server-side one-call file-sign verify — **non-goal** (client/RPC does hash, agentSig, who, tip)
 
 ### 1.3 Key timeline / identity (platform; plugin consumes)
 
@@ -173,7 +170,7 @@ Plugin calls via host-login JWT.
 - [x] Envelope build + JCS + local Ed25519; detached package
 - [x] Local verify + offline `apiChallenge`; human report
 - [x] Custody: never send private key; load NEAR key from credentials only
-- [ ] Wire API one-call / HMAC path when endpoint exists
+- [x] Wire thin HMAC / api-pubkey path (`verifyFile` + baseUrl)
 - [ ] Optional NEAR get-block(`blockHash`) + skew on verify
 
 ---
@@ -225,8 +222,9 @@ Registration: `schemas.py` → `tools.py` → `cli.py` → `plugin.yaml` → `bi
 
 ## 7. Remaining implementation order
 
-1. **API:** one-call file-sign verify + document in swagger; wire plugin HMAC path  
-2. **API:** HOLA verify dual-run when HMAC watermark becomes mandatory  
+1. **API:** thin `check-hmac` + `api-pubkey` (idclawserver); plugin HMAC path wired  
+2. **API:** HOLA verify dual-run when clients supply `blockHash`  
+
 3. **API / plugin:** key@time via existing mint / `rodit_transfer` (plugin consumes)  
 4. **Plugin:** optional NEAR `get-block` + skew; staging integration tests  
 5. **Later:** domain-separated signing key; LTV store (external)

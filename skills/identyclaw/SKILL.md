@@ -58,7 +58,7 @@ Prefer tools (`identyclaw_me`, …) or:
 | verify_hola | `hermes identyclaw verify_hola --hola '…' [--expected MUNDO]` | verify JSON |
 | hash_file | `hermes identyclaw hash_file --path FILE [--mode raw\|jcs]` | SHA-256; jcs rejects non-canonical JSON |
 | sign_file | `hermes identyclaw sign_file (--path FILE \| --hash HEX) --addressee ID` | detached package; holanonce watermark; **sign local** |
-| verify_file | `hermes identyclaw verify_file (--path FILE \| --hash HEX) --sig PKG` | machine JSON + human report |
+| verify_file | `hermes identyclaw verify_file (--path FILE \| --hash HEX) --sig PKG` | local crypto + api-pubkey / check-hmac; human report |
 | sidecar | `hermes identyclaw sidecar status\|start\|stop` | peer-stack dependency |
 
 ## Passport peer stack (opt-in)

@@ -380,7 +380,7 @@ export function verifyPackage({
     } else if (envelope.blockHash && envelope.noncetsHex) {
       report.challengePath = "hmac-requires-api";
       report.reasons.push(
-        "no apiChallenge (or no apiPublicKey); HMAC re-derive needs API/K_api (one-call verify not in this plugin yet)"
+        "no apiChallenge (or no apiPublicKey); HMAC re-derive via POST /api/filesign/check-hmac when baseUrl is set"
       );
     } else {
       report.challengePath = "legacy-or-missing-watermark";
@@ -526,7 +526,59 @@ export async function signFile({
 }
 
 /**
+ * Fetch API Passport pubkey for offline apiChallenge (public).
+ * @param {string} [baseUrl]
+ * @returns {Promise<string|null>} base64url public key
+ */
+export async function fetchApiPubkey(baseUrl = defaultBaseUrl()) {
+  const root = String(baseUrl || defaultBaseUrl()).replace(/\/$/, "");
+  const res = await fetch(`${root}/api/filesign/api-pubkey`);
+  if (!res.ok) {
+    return null;
+  }
+  const data = await res.json();
+  return data?.publicKey || null;
+}
+
+/**
+ * Thin HMAC issuance check (public). Does not verify agentSig.
+ * @returns {Promise<{ ok: boolean, checked: boolean, reason?: string|null, unavailable?: boolean }>}
+ */
+export async function checkHmacIssuance({
+  baseUrl = defaultBaseUrl(),
+  blockHash,
+  timestamp,
+  noncetsHex,
+} = {}) {
+  const root = String(baseUrl || defaultBaseUrl()).replace(/\/$/, "");
+  const res = await fetch(`${root}/api/filesign/check-hmac`, {
+    method: "POST",
+    headers: { "content-type": "application/json", accept: "application/json" },
+    body: JSON.stringify({ blockHash, timestamp, noncetsHex }),
+  });
+  if (res.status === 503) {
+    return { ok: false, checked: false, unavailable: true, reason: "hmac_unavailable" };
+  }
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    return {
+      ok: false,
+      checked: false,
+      reason: data?.error?.code || `http_${res.status}`,
+    };
+  }
+  return {
+    ok: Boolean(data.ok),
+    checked: Boolean(data.checked),
+    reason: data.reason || null,
+    algorithm: data.algorithm,
+  };
+}
+
+/**
  * Verify from CLI/tool inputs (path and/or hash + package object or JSON path).
+ * When apiPublicKey is omitted and envelope has apiChallenge, fetches GET /api/filesign/api-pubkey.
+ * When offline apiChallenge cannot be checked, calls POST /api/filesign/check-hmac if baseUrl reachable.
  */
 export async function verifyFile({
   path: filePath = null,
@@ -534,6 +586,8 @@ export async function verifyFile({
   sig,
   apiPublicKey = null,
   expectedAddressee = null,
+  baseUrl = defaultBaseUrl(),
+  skipHmacApi = false,
 } = {}) {
   let pkg = sig;
   if (typeof sig === "string") {
@@ -543,12 +597,86 @@ export async function verifyFile({
     pkg = JSON.parse(text);
     if (pkg.package) pkg = pkg.package;
   }
+
+  let resolvedPubkey = apiPublicKey;
+  const envelope = pkg?.envelope;
+  if (
+    !resolvedPubkey &&
+    envelope?.apiChallenge &&
+    envelope?.blockHash
+  ) {
+    try {
+      resolvedPubkey = await fetchApiPubkey(baseUrl);
+    } catch {
+      resolvedPubkey = null;
+    }
+  }
+
   const report = verifyPackage({
     package: pkg,
     path: filePath,
     hash: userHash,
-    apiPublicKey,
+    apiPublicKey: resolvedPubkey,
     expectedAddressee,
   });
+
+  const needsHmac =
+    !skipHmacApi &&
+    report.ok &&
+    (report.challengePath === "hmac-requires-api" ||
+      report.challengePath === "apiChallenge-present-unchecked") &&
+    envelope?.blockHash &&
+    envelope?.noncetsHex &&
+    envelope?.timestamp;
+
+  if (needsHmac) {
+    try {
+      const hmac = await checkHmacIssuance({
+        baseUrl,
+        blockHash: envelope.blockHash,
+        timestamp: envelope.timestamp,
+        noncetsHex: envelope.noncetsHex,
+      });
+      if (hmac.unavailable) {
+        report.reasons.push(
+          "HMAC check unavailable on API (watermark secret unset); prefer packages with apiChallenge"
+        );
+      } else if (hmac.checked && hmac.ok) {
+        report.challengePath = "hmac-api";
+        report.reasons = (report.reasons || []).filter(
+          (r) =>
+            !String(r).includes("HMAC re-derive") &&
+            !String(r).includes("apiPublicKey not supplied")
+        );
+        report.reasons.push("HMAC issuance verified via POST /api/filesign/check-hmac");
+      } else if (hmac.checked && !hmac.ok) {
+        report.ok = false;
+        report.verified = false;
+        report.challengePath = "hmac-api-mismatch";
+        report.reasons.push("HMAC issuance check failed (noncetsHex mismatch)");
+        report.human = formatHumanReport(report, envelope);
+      } else {
+        report.reasons.push(
+          `HMAC check did not complete: ${hmac.reason || "unknown"}`
+        );
+      }
+      if (report.verified) {
+        report.human = formatHumanReport(report, envelope);
+      }
+    } catch (err) {
+      report.reasons.push(
+        `HMAC API call failed: ${err.message || String(err)}`
+      );
+      report.human = formatHumanReport(report, envelope);
+    }
+  } else if (
+    report.challengePath === "apiChallenge" &&
+    resolvedPubkey &&
+    !apiPublicKey
+  ) {
+    report.reasons.push("apiPublicKey fetched from GET /api/filesign/api-pubkey");
+    report.human = formatHumanReport(report, envelope);
+  }
+
   return report;
 }

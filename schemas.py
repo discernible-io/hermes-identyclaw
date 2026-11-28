@@ -265,7 +265,9 @@ VERIFY_FILE = {
     "description": (
         "Verify a detached identyclaw.filesign.v1 package against a path and/or "
         "content hash. Checks content hash + agentSig locally; verifies "
-        "apiChallenge offline when --api-pubkey is supplied. Returns machine "
+        "Fetches /api/filesign/api-pubkey for apiChallenge when needed; "
+        "otherwise POST /api/filesign/check-hmac for HMAC issuance. "
+        "Optional api_pubkey overrides discovery. Returns machine "
         "JSON plus a human-readable report. Does not rewrite the file."
     ),
     "parameters": {
