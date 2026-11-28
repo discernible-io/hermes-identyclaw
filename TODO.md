@@ -11,12 +11,12 @@ Track outstanding work to make this plugin compliant with **Specification: Deter
 | API | Thin `POST /api/filesign/check-hmac` + `GET /api/filesign/api-pubkey` (full one-call verify is a **non-goal**) | **Done** |
 | API | HOLA verify dual-run when client supplies `blockHash` | **Done** (`dual` / `require`) |
 | Plugin | Wire `check-hmac` / fetch `api-pubkey` in `verifyFile` | **Done** |
-| MCP | Filesign action tools | **Dropped** — HTTP + docs only |
+| MCP | Filesign action tools (`check_hmac` / full verify) | **Dropped** — HTTP + docs resource only |
 | API | Key@time resolution for `keyRef` / Passport (consume mint / `rodit_transfer`) |
 | API | LTV / append-only evidence store |
 | Plugin (later) | Domain-separated signing key enrollment + tests |
 | Plugin (later) | Optional NEAR `get-block(blockHash)` + skew on verify |
-| Plugin (later) | Staging integration test vs live watermark + one-call verify |
+| Plugin (later) | Staging integration test vs live watermark + thin HMAC API |
 
 Reuse Passport/NEAR key loading — do **not** reuse HOLA checksums or the HOLA wire format for file attestation.
 
@@ -58,7 +58,8 @@ build envelope {
 agentSig = Ed25519_Sign(agent_sk, canonical(envelope)) → detached package
        ↓
 verify: local contentHash + agentSig
-        + apiChallenge via API pubkey (offline) and/or HMAC via API one-call (TBD)
+        + apiChallenge via API pubkey (GET /api/filesign/api-pubkey)
+        + else HMAC via POST /api/filesign/check-hmac
         + optional NEAR get-block(blockHash) / skew (TBD) + key@time (platform)
        ↓
 human-readable verification report
@@ -75,7 +76,7 @@ human-readable verification report
 | **3. Signing format (“what”)** | **Done** | Full JCS envelope; reject non-canonical `jcs` content; agent signs envelope. |
 | **4. Timestamp & provenance (“when”)** | **Consume API** | Carries `blockHash` + `timestamp` + `noncetsHex` + optional `apiChallenge`. No mintcontract writes. |
 | **5. Evidence & audit (“court”)** | **Package ready; LTV platform** | Detached package republishable; LTV store out of repo. |
-| **6. Verification surface** | **Partial** | Local + offline `apiChallenge` + human report done; API one-call HMAC path **open**. |
+| **6. Verification surface** | **Done for v1** | Local + offline `apiChallenge` + human report; thin HMAC via `check-hmac`. Full API one-call / MCP filesign tools **dropped**. |
 
 Items marked platform-only stay as **API dependency / out-of-repo** checkboxes so the plugin does not pretend to implement chain or LTV storage.
 
@@ -122,8 +123,9 @@ Items marked platform-only stay as **API dependency / out-of-repo** checkboxes s
 - [x] Holanonce shape in target swagger + plugin client preserves fields
 - [x] `apiChallenge` wire = UTF-8 `blockHash + LF + timestamp`
 - [x] Stream-hash locally; never upload file bytes for sign; fail closed on profile/mode
-- [ ] HOLA verify dual-run when HMAC + `blockHash` required
-- [ ] One-call verify package (+ optional file/hash) → machine + human report (API)
+- [x] HOLA verify dual-run when client supplies `blockHash` (API)
+- [x] Thin HMAC + api-pubkey HTTP helpers (API); full one-call file verify **dropped**
+- [x] MCP filesign action tools **dropped** (docs resource only)
 
 ---
 
@@ -137,14 +139,15 @@ Plugin calls via host-login JWT.
 
 - [x] `GET /api/holanonce16ts` evolved (Bearer JWT; no addressee) — `api-docs/target-swagger.json`; plugin consumes via `fetchHolanonce` / `getNonce`
 - [x] File-sign uses same holanonce; no parallel nonce API
-- [ ] Dual-run HOLA verify when HMAC + `blockHash` required (swagger still notes HMAC re-derive not required yet)
+- [x] Dual-run HOLA verify when client supplies `blockHash` (`HOLA_NONCE_HMAC_VERIFY_MODE`)
 
-### 1.2 One-call / offline verification (relying party)
+### 1.2 Offline / thin-API verification (relying party)
 
-- [x] Plugin offline path: content hash + agentSig + optional `apiChallenge` with `--api-pubkey`
+- [x] Plugin offline path: content hash + agentSig + optional `apiChallenge` with `--api-pubkey` / fetched pubkey
 - [x] Machine + human report (plugin-local)
-- [x] API thin HMAC + api-pubkey (idclawserver); plugin wires `check-hmac` / fetches pubkey
-- [ ] Full server-side one-call file-sign verify — **non-goal** (client/RPC does hash, agentSig, who, tip)
+- [x] Thin `POST /api/filesign/check-hmac` + `GET /api/filesign/api-pubkey` (plugin wires both)
+- [x] Full server-side one-call file-sign verify — **dropped / non-goal** (client does hash, agentSig, who, tip)
+- [x] MCP action tools for filesign — **dropped** (use HTTP + `doc:reference:filesign-verification`)
 
 ### 1.3 Key timeline / identity (platform; plugin consumes)
 
@@ -195,7 +198,7 @@ Registration: `schemas.py` → `tools.py` → `cli.py` → `plugin.yaml` → `bi
 - [x] Detached; file bytes never rewritten by signing
 - [x] No silent canonicalization / mode fallback
 - [x] User-supplied hash path explicit (`prehash`)
-- [ ] Spec §5 full verify: key-state@time + HMAC one-call when using API verify path
+- [x] Spec §5 verify path for v1: local crypto + apiChallenge and/or thin HMAC (key@time deferred)
 
 ---
 
@@ -208,7 +211,7 @@ Registration: `schemas.py` → `tools.py` → `cli.py` → `plugin.yaml` → `bi
 - [x] Verify human report fields
 - [x] Sidecar `/v1/hash_file`
 - [ ] Domain-separated key test (when split adopted)
-- [ ] Integration vs staging watermark + one-call verify when live
+- [ ] Integration vs staging watermark + thin HMAC / api-pubkey when live
 - [ ] Sidecar `/v1/sign_file` + `/v1/verify_file` (need mocked holanonce / credentials)
 
 ---
@@ -223,12 +226,11 @@ Registration: `schemas.py` → `tools.py` → `cli.py` → `plugin.yaml` → `bi
 
 ## 7. Remaining implementation order
 
-1. **API:** thin `check-hmac` + `api-pubkey` (idclawserver); plugin HMAC path wired  
-2. **API:** HOLA verify dual-run when clients supply `blockHash`  
-
+1. ~~API thin `check-hmac` + `api-pubkey`; plugin wire; HOLA dual-run~~ **done**  
+2. **Ops:** real `HOLA_NONCE_WATERMARK_SECRET` on staging/prod  
 3. **API / plugin:** key@time via existing mint / `rodit_transfer` (plugin consumes)  
 4. **Plugin:** optional NEAR `get-block` + skew; staging integration tests  
-5. **Later:** domain-separated signing key; LTV store (external)
+5. **Later:** domain-separated signing key; LTV store (external) — not MCP filesign tools
 
 ---
 
