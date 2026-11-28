@@ -11,6 +11,7 @@ Track outstanding work to make this plugin compliant with **Specification: Deter
 | API | Thin `POST /api/filesign/check-hmac` + `GET /api/filesign/api-pubkey` (full one-call verify is a **non-goal**) | **Done** |
 | API | HOLA verify dual-run when client supplies `blockHash` | **Done** (`dual` / `require`) |
 | Plugin | Wire `check-hmac` / fetch `api-pubkey` in `verifyFile` | **Done** |
+| MCP | Filesign action tools | **Dropped** — HTTP + docs only |
 | API | Key@time resolution for `keyRef` / Passport (consume mint / `rodit_transfer`) |
 | API | LTV / append-only evidence store |
 | Plugin (later) | Domain-separated signing key enrollment + tests |
