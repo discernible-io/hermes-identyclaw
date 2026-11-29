@@ -15,17 +15,17 @@
   "scripts": {
     "idcp": "node ./bin/idcp.mjs",
     "sidecar": "node ./bin/sidecar.mjs",
-    "test": "node --test test/*.test.mjs sign-file/test/*.test.js"
+    "test": "node --test test/*.test.mjs"
   },
   "engines": {
     "node": ">=22.19.0"
   },
   "dependencies": {
-    "@rodit/hola-client": "file:./vendor/hola-client",
-    "@rodit/rodit-auth-be": "^10.0.4",
-    "@rodit/sign-file": "file:./sign-file",
+    "@rodit/hola-client": "^0.1.3",
+    "@rodit/rodit-auth-be": "^10.0.5",
+    "@rodit/sign-file": "^0.1.0",
     "@rodit/verify-hola": "^0.1.7",
-    "@rodit/verify-signature": "file:./vendor/verify-signature",
+    "@rodit/verify-signature": "^0.1.0",
     "bs58": "^5.0.0",
     "hi-base32": "^0.5.1",
     "tweetnacl": "^1.0.3"

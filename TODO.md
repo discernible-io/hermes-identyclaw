@@ -1,8 +1,7 @@
 # File-sign plugin status
 
-**v1 complete** (2026-11-28). Signing now lives in in-repo npm package
-`@rodit/sign-file` (`sign-file/`, migratable to rodit-sdk). Verification uses
-vendored `@rodit/verify-signature` (not yet on npm) + published `@rodit/verify-hola`.
+**v1 complete** (2026-11-28). Signing / verification use published npm packages
+`@rodit/sign-file` + `@rodit/verify-signature` (+ `@rodit/verify-hola`).
 Host login crypto uses `@rodit/rodit-auth-be` `login_server`; `session.mjs` is
 Hermes JWT disk-cache glue only.
 
@@ -15,15 +14,17 @@ Canonical platform backlog (holanonce watermark ops, key@time, LTV): [idclawserv
 - Offline `apiChallenge` + thin HMAC/api-pubkey wire in verify
 - Detached JCS package; no private key on API; HOLA wire/checksums untouched
 - Unit tests for JCS, round-trip, tamper, apiChallenge, sidecar `hash_file`
-- `@rodit/sign-file` package (file: dep) + `@rodit/verify-signature` / `@rodit/verify-hola` wiring
-- `rodit-auth-be` **^10.0.4**; optional `verify_file --rpc`
+- npm `@rodit/sign-file` ^0.1.0 + `@rodit/verify-signature` ^0.1.0 + `@rodit/verify-hola` ^0.1.7 + `@rodit/hola-client` ^0.1.3
+- `rodit-auth-be` **^10.0.5**; optional `verify_file --rpc` (no local `vendor/` copies)
 
 ## Later (optional — not blocking “plugin done”)
 
 | Item | Notes |
 |------|--------|
-| Publish `@rodit/verify-signature` to npm; drop vendor copy | Currently `file:./vendor/verify-signature` |
-| Move `sign-file/` into rodit-sdk monorepo | Directory already npm-shaped (AGPL-3.0-only) |
+| Publish `@rodit/rodit-auth-be@10.1.0` | GitHub ahead of npm 10.0.5 |
+| Publish `@rodit/verify-signature@0.2.0` | GitHub ahead of npm 0.1.0 (needs auth-be ^10.1.0) |
+| Publish `@rodit/verify-hola@0.1.8` | GitHub ahead of npm 0.1.7 |
+| Export `./lib/verify-rpc` from `@rodit/verify-signature` | Plugin loads via filesystem beside main today |
 | Staging integration vs live watermark + thin HMAC API | Needs ops secret on host |
 | Sidecar `/v1/sign_file` + `/v1/verify_file` tests | Need mocked holanonce / credentials |
 | Domain-separated signing key enrollment | Custody nicety; v1 reuses Passport/NEAR host-login key |

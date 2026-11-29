@@ -83,12 +83,11 @@ bash "$HERMES_HOME/plugins/identyclaw-auth/scripts/install-stock-hermes.sh" \
 
 ### File hashing & signing
 
-Agent signs **locally** via in-repo `@rodit/sign-file` (migratable to
-[rodit-sdk](https://github.com/discernible-io/rodit-sdk)) after `GET /api/holanonce16ts`
-(HMAC `noncetsHex`; optional `blockHash` + `apiChallenge`). Host login uses
-`@rodit/rodit-auth-be` `login_server` (see `session.mjs` for Hermes JWT disk cache only).
-Addressee is agent-chosen and embedded in the envelope. Profile:
-`identyclaw.filesign.v1` (not X.509 / AdES).
+Agent signs **locally** via npm `@rodit/sign-file` after `GET /api/holanonce16ts`
+(HMAC `noncetsHex`; optional `blockHash` + `apiChallenge`). Verification uses
+`@rodit/verify-signature`. Host login uses `@rodit/rodit-auth-be` `login_server`
+(see `session.mjs` for Hermes JWT disk cache only). Addressee is agent-chosen and
+embedded in the envelope. Profile: `identyclaw.filesign.v1` (not X.509 / AdES).
 
 ```bash
 hermes identyclaw hash_file --path ./report.bin

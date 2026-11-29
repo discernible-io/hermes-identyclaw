@@ -3,6 +3,7 @@
  * @rodit/verify-signature.
  */
 import { createRequire } from "node:module";
+import { dirname, join } from "node:path";
 import {
   defaultBaseUrl,
   loadJwt,
@@ -14,6 +15,12 @@ import { ensureSession } from "./session.mjs";
 const require = createRequire(import.meta.url);
 const signPkg = require("@rodit/sign-file");
 const verifyPkg = require("@rodit/verify-signature");
+
+/** Published package exports only "."; load RPC helper via filesystem beside main. */
+function loadVerifyRpc() {
+  const reportPath = require.resolve("@rodit/verify-signature");
+  return require(join(dirname(reportPath), "verify-rpc.js"));
+}
 
 export const FILESIGN_PROFILE = signPkg.FILESIGN_PROFILE;
 export const HASH_ALG = signPkg.HASH_ALG;
@@ -131,7 +138,7 @@ export async function verifyFile({
   };
 
   if (useRpc) {
-    const { verifyFileViaRpc } = require("@rodit/verify-signature/lib/verify-rpc");
+    const { verifyFileViaRpc } = loadVerifyRpc();
     return verifyFileViaRpc({
       ...opts,
       skipTipCheck,
