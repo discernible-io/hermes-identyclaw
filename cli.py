@@ -58,6 +58,17 @@ def _setup_argparse(subparser) -> None:
     p_vh.add_argument("--hola", required=True)
     p_vh.add_argument("--expected", default=None)
     p_vh.add_argument("--base", default=None)
+    p_vh.add_argument(
+        "--report",
+        action="store_true",
+        help="Rich report via @rodit/verify-hola buildHolaReport",
+    )
+    p_vh.add_argument(
+        "--include-profile",
+        action="store_true",
+        dest="include_profile",
+        help="Include Passport profile in verify response",
+    )
 
     p_hf = subs.add_parser("hash_file", help="SHA-256 hash a file (raw|jcs)")
     p_hf.add_argument("--path", required=True)
@@ -87,6 +98,23 @@ def _setup_argparse(subparser) -> None:
     p_vf.add_argument("--api-pubkey", default=None, dest="api_pubkey")
     p_vf.add_argument("--expected", default=None, help="Expected addressee")
     p_vf.add_argument("--base", default=None)
+    p_vf.add_argument(
+        "--rpc",
+        action="store_true",
+        help="Also bind Passport key + tip via NEAR RPC (NEAR_RPC_URL + NEAR_CONTRACT_ID)",
+    )
+    p_vf.add_argument(
+        "--skip-hmac-api",
+        action="store_true",
+        dest="skip_hmac_api",
+        help="Do not call POST /api/filesign/check-hmac",
+    )
+    p_vf.add_argument(
+        "--skip-tip-check",
+        action="store_true",
+        dest="skip_tip_check",
+        help="With --rpc, skip get-block(blockHash)",
+    )
 
     subs.add_parser(
         "install-deps",
@@ -198,6 +226,10 @@ def _handle(args) -> None:
             argv.extend(["--expected", args.expected])
         if getattr(args, "base", None):
             argv.extend(["--base", args.base])
+        if getattr(args, "report", False):
+            argv.append("--report")
+        if getattr(args, "include_profile", False):
+            argv.append("--include-profile")
     elif cmd == "hash_file":
         argv.extend(["--path", args.path])
         if getattr(args, "mode", None):
@@ -230,6 +262,12 @@ def _handle(args) -> None:
             argv.extend(["--expected", args.expected])
         if getattr(args, "base", None):
             argv.extend(["--base", args.base])
+        if getattr(args, "rpc", False):
+            argv.append("--rpc")
+        if getattr(args, "skip_hmac_api", False):
+            argv.append("--skip-hmac-api")
+        if getattr(args, "skip_tip_check", False):
+            argv.append("--skip-tip-check")
     elif cmd in {"list_sessions"}:
         pass
     else:

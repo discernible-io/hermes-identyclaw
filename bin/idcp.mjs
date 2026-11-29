@@ -51,14 +51,14 @@ Commands:
   me [--base URL]
   request METHOD /api/path [--body JSON] [--base URL]
   create_hola [--recipient ID] [--base URL]
-  verify_hola --hola '...' [--expected MUNDO] [--base URL]
+  verify_hola --hola '...' [--expected MUNDO] [--base URL] [--report] [--include-profile]
   hash_file --path FILE [--mode raw|jcs]
   sign_file (--path FILE [--mode raw|jcs] | --hash HEX) --addressee ID
             [--out FILE] [--base URL] [--allow-legacy]
-            (holanonce HMAC noncetsHex + optional apiChallenge/blockHash; sign local)
+            (holanonce via @rodit/sign-file; Passport login via rodit-auth-be)
   verify_file (--path FILE | --hash HEX) --sig PKG.json [--api-pubkey B64URL]
-              [--expected ADDRESSEE] [--base URL]
-              (fetches /api/filesign/api-pubkey when needed; HMAC via /api/filesign/check-hmac)
+              [--expected ADDRESSEE] [--base URL] [--rpc] [--skip-hmac-api] [--skip-tip-check]
+              (@rodit/verify-signature; optional NEAR --rpc key/tip binding)
 `);
 }
 
@@ -68,6 +68,11 @@ function parseArgs(argv) {
     const a = argv[i];
     if (a === "--force") args.force = true;
     else if (a === "--allow-legacy") args.allowLegacy = true;
+    else if (a === "--rpc") args.rpc = true;
+    else if (a === "--skip-hmac-api") args.skipHmacApi = true;
+    else if (a === "--skip-tip-check") args.skipTipCheck = true;
+    else if (a === "--report") args.report = true;
+    else if (a === "--include-profile") args.includeProfile = true;
     else if (a === "--base" && argv[i + 1]) args.base = argv[++i];
     else if (a === "--body" && argv[i + 1]) args.body = argv[++i];
     else if (a === "--recipient" && argv[i + 1]) args.recipient = argv[++i];
@@ -272,6 +277,8 @@ export async function runCli(argv = process.argv.slice(2)) {
             hola: args.hola,
             expectedRecipient: args.expected || "MUNDO",
             baseUrl,
+            includeProfile: !!args.includeProfile,
+            report: !!args.report,
           })
         );
         break;
@@ -315,6 +322,9 @@ export async function runCli(argv = process.argv.slice(2)) {
           apiPublicKey: args.apiPubkey || null,
           expectedAddressee: args.expected || null,
           baseUrl: args.base || defaultBaseUrl(),
+          skipHmacApi: !!args.skipHmacApi,
+          useRpc: !!args.rpc,
+          skipTipCheck: !!args.skipTipCheck,
         });
         print(report);
         if (report.human) console.error(report.human);

@@ -1,3 +1,4 @@
+import { createRequire } from "node:module";
 import {
   defaultBaseUrl,
   loadJwt,
@@ -6,6 +7,8 @@ import {
   loadSessionsMeta,
 } from "./paths.mjs";
 import { ensureSession } from "./session.mjs";
+
+const require = createRequire(import.meta.url);
 
 export async function createHolaLine({
   recipient = "MUNDO",
@@ -54,20 +57,50 @@ export async function verifyHolaLine({
   hola,
   expectedRecipient = "MUNDO",
   baseUrl = defaultBaseUrl(),
+  includeProfile = false,
+  report = false,
 } = {}) {
   if (!hola || typeof hola !== "string") {
     throw new Error("hola string required");
   }
-  const res = await fetch(`${baseUrl}/api/identity/verify`, {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify({ hola, expectedRecipient }),
-  });
-  const body = await res.json();
-  return {
-    ok: res.ok,
-    status: res.status,
-    verified: body.verified === true,
-    body,
-  };
+
+  const {
+    verifyHola,
+    buildHolaReport,
+  } = require("@rodit/verify-hola");
+
+  if (report) {
+    const body = await buildHolaReport(hola, {
+      baseUrl,
+      expectedRecipient,
+      includeProfile: includeProfile || true,
+    });
+    return {
+      ok: body.verified === true,
+      status: body.verified ? 200 : 400,
+      verified: body.verified === true,
+      body,
+    };
+  }
+
+  try {
+    const body = await verifyHola(hola, {
+      baseUrl,
+      expectedRecipient,
+      includeProfile,
+    });
+    return {
+      ok: body.verified === true,
+      status: body.verified ? 200 : 400,
+      verified: body.verified === true,
+      body,
+    };
+  } catch (err) {
+    return {
+      ok: false,
+      status: 400,
+      verified: false,
+      body: { verified: false, error: err?.message || String(err) },
+    };
+  }
 }

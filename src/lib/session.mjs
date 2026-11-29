@@ -1,4 +1,10 @@
-import nacl from "tweetnacl";
+/**
+ * Hermes host-session glue: disk JWT cache under $HERMES_HOME/secrets.
+ *
+ * Login crypto / challenge signing comes from @rodit/rodit-auth-be
+ * (`login_server` via loginServerToPeer). This module does not hand-roll
+ * Ed25519 over /api/login.
+ */
 import {
   defaultBaseUrl,
   loadNearCredentials,
@@ -7,18 +13,8 @@ import {
   loadJwt,
   loadSessionsMeta,
   ensureSecretsLayout,
-  loadHolaClient,
 } from "./paths.mjs";
-
-function base64Url(bytes) {
-  return Buffer.from(bytes).toString("base64url");
-}
-
-/** NEAR ed25519 key → 64-byte tweetnacl secret (not a 32-byte seed). */
-function secretKeyFromNearPrivateKey(nearPrivateKey) {
-  const { nearPrivateKeyToSigningSecretKey } = loadHolaClient();
-  return nearPrivateKeyToSigningSecretKey(nearPrivateKey);
-}
+import { loginServerToPeer } from "./rodit.mjs";
 
 /**
  * Host-side API login. Returns metadata only (never prints full JWT).
@@ -44,30 +40,12 @@ export async function ensureSession({
   }
 
   const creds = loadNearCredentials(credentialsPath);
-  const tsRes = await fetch(`${baseUrl}/api/login/timestamp`);
-  if (!tsRes.ok) {
-    throw new Error(`GET /api/login/timestamp failed (${tsRes.status})`);
-  }
-  const ts = await tsRes.json();
-  const message = `${creds.accountid}${ts.timestamp_iso}`;
-  const secretKey = secretKeyFromNearPrivateKey(creds.nearPrivateKey);
-  const sig = nacl.sign.detached(new TextEncoder().encode(message), secretKey);
-
-  const loginRes = await fetch(`${baseUrl}/api/login`, {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify({
-      accountid: creds.accountid,
-      timestamp: ts.timestamp,
-      base64url_signature: base64Url(sig),
-    }),
+  const login = await loginServerToPeer({
+    apiEndpoint: baseUrl,
+    credentialsPath: credentialsPath || creds.path,
   });
-  const login = await loginRes.json();
-  if (!loginRes.ok || !login.jwt_token) {
-    throw new Error(`POST /api/login failed: ${JSON.stringify(login)}`);
-  }
 
-  let tokenId = login.token_id || login.roditid || null;
+  let tokenId = login.token_id || null;
   try {
     const meRes = await fetch(`${baseUrl}/api/me/identity`, {
       headers: { authorization: `Bearer ${login.jwt_token}` },

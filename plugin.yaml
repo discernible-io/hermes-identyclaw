@@ -66,3 +66,15 @@ optional_env:
       RoditClient.getConfigOwnRodit().own_rodit.owner_id from NEAR credentials.
     prompt: "(optional) JWT audience override"
     password: false
+  - name: NEAR_RPC_URL
+    description: >
+      NEAR RPC endpoint for verify_file --rpc Passport key / tip binding
+      (e.g. https://rpc.mainnet.fastnear.com).
+    prompt: "(optional) NEAR RPC URL for file-sign --rpc"
+    password: false
+  - name: NEAR_CONTRACT_ID
+    description: >
+      Passport contract id for verify_file --rpc (default
+      genaaaa-identyclaw-com.near).
+    prompt: "(optional) NEAR Passport contract id"
+    password: false

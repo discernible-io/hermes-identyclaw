@@ -93,6 +93,10 @@ def identyclaw_verify_hola(args: dict, **kwargs) -> str:
         argv.extend(["--expected", str(args["expected"])])
     if args.get("base"):
         argv.extend(["--base", str(args["base"])])
+    if args.get("report"):
+        argv.append("--report")
+    if args.get("include_profile"):
+        argv.append("--include-profile")
     return _dumps(node_bridge.run_idcp(argv))
 
 
@@ -156,4 +160,10 @@ def identyclaw_verify_file(args: dict, **kwargs) -> str:
         argv.extend(["--expected", str(args["expected"])])
     if args.get("base"):
         argv.extend(["--base", str(args["base"])])
+    if args.get("rpc"):
+        argv.append("--rpc")
+    if args.get("skip_hmac_api"):
+        argv.append("--skip-hmac-api")
+    if args.get("skip_tip_check"):
+        argv.append("--skip-tip-check")
     return _dumps(node_bridge.run_idcp(argv))

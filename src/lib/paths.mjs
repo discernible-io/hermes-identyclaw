@@ -262,8 +262,7 @@ export function loadSessionsMeta() {
 }
 
 export function loadHolaClient() {
-  const vendor = path.join(__dirname, "../../vendor/hola-client/index.js");
-  return require(vendor);
+  return require("@rodit/hola-client");
 }
 
 export function packageRoot() {

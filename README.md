@@ -74,28 +74,28 @@ bash "$HERMES_HOME/plugins/identyclaw-auth/scripts/install-stock-hermes.sh" \
 | `hermes identyclaw me` | Passport identity |
 | `hermes identyclaw list_sessions` | Cached hosts (no JWTs) |
 | `hermes identyclaw request METHOD /api/path` | Bearer-injected API call |
-| `hermes identyclaw create_hola` / `verify_hola` | HOLA handshake |
+| `hermes identyclaw create_hola` / `verify_hola` | HOLA handshake (`@rodit/hola-client` / `@rodit/verify-hola`) |
 | `hermes identyclaw hash_file` | SHA-256 content hash (`raw` \| `jcs`) |
-| `hermes identyclaw sign_file` | Detached file-sign (`identyclaw.filesign.v1`, local Ed25519) |
-| `hermes identyclaw verify_file` | Verify package + human-readable report |
+| `hermes identyclaw sign_file` | Detached file-sign via `@rodit/sign-file` |
+| `hermes identyclaw verify_file` | Verify via `@rodit/verify-signature` (+ optional `--rpc`) |
 | `hermes identyclaw install-deps` | `npm ci` + auto-create NEAR account if missing |
 | `hermes identyclaw sidecar start\|stop\|status\|ensure` | Sidecar lifecycle |
 
 ### File hashing & signing
 
-Agent signs **locally** after `GET /api/holanonce16ts` (HMAC `noncetsHex` for HOLA
-compatibility; optional `blockHash` + `apiChallenge` for verify-without-API).
-Addressee is chosen by the agent and embedded in the envelope — not sent to holanonce.
-Original file bytes are never rewritten. Profile: `identyclaw.filesign.v1` (Passport-native;
-not X.509 / AdES). No mintcontract writes for timestamps.
+Agent signs **locally** via in-repo `@rodit/sign-file` (migratable to
+[rodit-sdk](https://github.com/discernible-io/rodit-sdk)) after `GET /api/holanonce16ts`
+(HMAC `noncetsHex`; optional `blockHash` + `apiChallenge`). Host login uses
+`@rodit/rodit-auth-be` `login_server` (see `session.mjs` for Hermes JWT disk cache only).
+Addressee is agent-chosen and embedded in the envelope. Profile:
+`identyclaw.filesign.v1` (not X.509 / AdES).
 
 ```bash
 hermes identyclaw hash_file --path ./report.bin
 hermes identyclaw sign_file --path ./report.bin --addressee PEERTOKENID --out report.sig.json
 hermes identyclaw verify_file --path ./report.bin --sig report.sig.json
-# Fetches GET /api/filesign/api-pubkey when apiChallenge is present; else POST /api/filesign/check-hmac.
-# Optional explicit pubkey:
-# hermes identyclaw verify_file --path ./report.bin --sig report.sig.json --api-pubkey …
+# Optional NEAR Passport key + tip binding:
+# hermes identyclaw verify_file --path ./report.bin --sig report.sig.json --rpc
 ```
 
 Signing refuses when holanonce omits `blockHash` unless

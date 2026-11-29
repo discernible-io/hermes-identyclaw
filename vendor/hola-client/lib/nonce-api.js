@@ -1,23 +1,10 @@
 /**
- * Fetch a fresh HOLA / file-sign watermark from GET /api/holanonce16ts (requires JWT).
- * No addressee — recipient/addressee is agent-side for file-sign envelopes.
- *
- * When watermark mint is enabled the API may also return optional `blockHash`
- * (NEAR tip base58) and `apiChallenge` (base64url Ed25519 over UTF-8
- * `blockHash + LF + timestamp`). Carry those verbatim in file-sign packages.
+ * Fetch a fresh HOLA nonce from GET /api/holanonce16ts (requires JWT).
  *
  * @param {object} params
  * @param {string} params.baseUrl - API base URL (default https://api.identyclaw.com)
  * @param {string} params.jwt - Bearer JWT from POST /api/login
- * @returns {Promise<{
- *   noncetsHex: string,
- *   timestamp: string,
- *   length?: number,
- *   algorithm?: string,
- *   requestId?: string,
- *   blockHash?: string,
- *   apiChallenge?: string
- * }>}
+ * @returns {Promise<{ noncetsHex: string, timestamp: string, length: number, algorithm: string, requestId?: string }>}
  */
 async function getNonce({ baseUrl = "https://api.identyclaw.com", jwt }) {
   if (!jwt || typeof jwt !== "string") {
@@ -40,7 +27,6 @@ async function getNonce({ baseUrl = "https://api.identyclaw.com", jwt }) {
     throw new Error("Nonce response missing noncetsHex or timestamp");
   }
 
-  // Preserve optional watermark fields for file-sign (do not invent them).
   return data;
 }
 

@@ -143,8 +143,8 @@ CREATE_HOLA = {
 VERIFY_HOLA = {
     "name": "identyclaw_verify_hola",
     "description": (
-        "Verify an inbound HOLA line. On verified:true, immediately create_hola "
-        "and reply on the same channel."
+        "Verify an inbound HOLA line via @rodit/verify-hola. On verified:true, "
+        "immediately create_hola and reply on the same channel."
     ),
     "parameters": {
         "type": "object",
@@ -164,6 +164,14 @@ VERIFY_HOLA = {
             "base": {
                 "type": "string",
                 "description": "API base URL override",
+            },
+            "report": {
+                "type": "boolean",
+                "description": "Return rich buildHolaReport (profile + checks)",
+            },
+            "include_profile": {
+                "type": "boolean",
+                "description": "Ask the verify API for Passport profile data",
             },
         },
         "required": ["hola"],
@@ -264,11 +272,10 @@ VERIFY_FILE = {
     "name": "identyclaw_verify_file",
     "description": (
         "Verify a detached identyclaw.filesign.v1 package against a path and/or "
-        "content hash. Checks content hash + agentSig locally; verifies "
-        "Fetches /api/filesign/api-pubkey for apiChallenge when needed; "
-        "otherwise POST /api/filesign/check-hmac for HMAC issuance. "
-        "Optional api_pubkey overrides discovery. Returns machine "
-        "JSON plus a human-readable report. Does not rewrite the file."
+        "content hash via @rodit/verify-signature. Checks content hash + agentSig; "
+        "fetches /api/filesign/api-pubkey for apiChallenge when needed; otherwise "
+        "POST /api/filesign/check-hmac. Optional rpc binds Passport key + tip via "
+        "NEAR RPC. Returns machine JSON plus a human-readable report."
     ),
     "parameters": {
         "type": "object",
@@ -298,7 +305,22 @@ VERIFY_FILE = {
             },
             "base": {
                 "type": "string",
-                "description": "API base URL (reserved for future one-call verify)",
+                "description": "API base URL for public filesign helpers",
+            },
+            "rpc": {
+                "type": "boolean",
+                "description": (
+                    "Also bind roditId → current Passport owner key via NEAR RPC "
+                    "(requires NEAR_RPC_URL + NEAR_CONTRACT_ID)"
+                ),
+            },
+            "skip_hmac_api": {
+                "type": "boolean",
+                "description": "Skip POST /api/filesign/check-hmac",
+            },
+            "skip_tip_check": {
+                "type": "boolean",
+                "description": "With rpc, skip get-block(blockHash)",
             },
         },
         "required": ["sig"],

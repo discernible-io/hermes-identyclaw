@@ -1,0 +1,60 @@
+{
+  "name": "@rodit/sign-file",
+  "version": "0.1.0",
+  "description": "Create IdentyClaw identyclaw.filesign.v1 detached packages (CLI and library; local Ed25519 + holanonce watermark)",
+  "license": "AGPL-3.0-only",
+  "type": "commonjs",
+  "main": "lib/sign.js",
+  "types": "index.d.ts",
+  "bin": {
+    "sign-file": "bin/sign-file.js"
+  },
+  "exports": {
+    ".": {
+      "types": "./index.d.ts",
+      "default": "./lib/sign.js"
+    }
+  },
+  "dependencies": {
+    "@rodit/hola-client": "file:../vendor/hola-client",
+    "tweetnacl": "^1.0.3"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "files": [
+    "bin",
+    "lib",
+    "index.d.ts",
+    "README.md",
+    "LICENSE"
+  ],
+  "keywords": [
+    "identyclaw",
+    "filesign",
+    "digital-signature",
+    "near",
+    "near-protocol",
+    "agent-identity",
+    "passport",
+    "signing",
+    "rodit"
+  ],
+  "author": "Discernible IO",
+  "private": false,
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/discernible-io/hermes-identyclaw-auth.git",
+    "directory": "sign-file"
+  },
+  "bugs": {
+    "url": "https://github.com/discernible-io/hermes-identyclaw-auth/issues"
+  },
+  "homepage": "https://github.com/discernible-io/hermes-identyclaw-auth/tree/main/sign-file#readme",
+  "publishConfig": {
+    "access": "public"
+  },
+  "scripts": {
+    "test": "node --test test/*.test.js"
+  }
+}
