@@ -1,9 +1,9 @@
 # File-sign plugin status
 
 **v1 complete** (2026-11-28). Signing / verification use published npm packages
-`@rodit/sign-file` + `@rodit/verify-signature` (+ `@rodit/verify-hola`).
-Host login crypto uses `@rodit/rodit-auth-be` `login_server`; `session.mjs` is
-Hermes JWT disk-cache glue only.
+`@rodit/sign-file` + `@rodit/verify-signature` (+ `@rodit/verify-hola` /
+`@rodit/hola-client`). Host login crypto uses `@rodit/rodit-auth-be`
+`login_server`; `session.mjs` is Hermes JWT disk-cache glue only.
 
 Canonical platform backlog (holanonce watermark ops, key@time, LTV): [idclawserver TODO.md](https://github.com/discernible-io/idclawserver) court-ready section.
 
@@ -14,16 +14,14 @@ Canonical platform backlog (holanonce watermark ops, key@time, LTV): [idclawserv
 - Offline `apiChallenge` + thin HMAC/api-pubkey wire in verify
 - Detached JCS package; no private key on API; HOLA wire/checksums untouched
 - Unit tests for JCS, round-trip, tamper, apiChallenge, sidecar `hash_file`
-- npm `@rodit/sign-file` ^0.1.0 + `@rodit/verify-signature` ^0.1.0 + `@rodit/verify-hola` ^0.1.7 + `@rodit/hola-client` ^0.1.3
-- `rodit-auth-be` **^10.0.5**; optional `verify_file --rpc` (no local `vendor/` copies)
+- npm `@rodit/sign-file` ^0.1.0 + `@rodit/verify-signature` ^0.2.0 + `@rodit/verify-hola` ^0.1.7 + `@rodit/hola-client` ^0.1.3
+- `rodit-auth-be` **^10.1.0**; optional `verify_file --rpc` (no local `vendor/` copies)
 
 ## Later (optional — not blocking “plugin done”)
 
 | Item | Notes |
 |------|--------|
-| Publish `@rodit/rodit-auth-be@10.1.0` | GitHub ahead of npm 10.0.5 |
-| Publish `@rodit/verify-signature@0.2.0` | GitHub ahead of npm 0.1.0 (needs auth-be ^10.1.0) |
-| Publish `@rodit/verify-hola@0.1.8` | GitHub ahead of npm 0.1.7 |
+| Publish `@rodit/verify-hola@0.1.8` | GitHub ahead of npm 0.1.7 (still nests auth-be 10.0.3) |
 | Export `./lib/verify-rpc` from `@rodit/verify-signature` | Plugin loads via filesystem beside main today |
 | Staging integration vs live watermark + thin HMAC API | Needs ops secret on host |
 | Sidecar `/v1/sign_file` + `/v1/verify_file` tests | Need mocked holanonce / credentials |
