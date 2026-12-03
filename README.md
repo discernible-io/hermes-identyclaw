@@ -38,7 +38,11 @@ Manual reprint: `hermes identyclaw enroll`.
 
 Optional docs MCP: `hermes mcp add IdentyClawDocs --url https://api.identyclaw.com/mcp`
 
-### Peer stack (A2A + signed `/hooks/*`)
+### Peer stack (A2A + signed `/hooks/*`) — Path A
+
+`identyclaw-a2a` **≥0.2.0** sits **beside** bundled `platforms/a2a` (no
+`tools.override`, no disable of core A2A). Passport peers use
+`identyclaw_a2a_*` tools; stock/API-key peers keep core `a2a_*`.
 
 ```bash
 hermes identyclaw sidecar start                               # 127.0.0.1:9910
@@ -46,9 +50,32 @@ hermes identyclaw sidecar start                               # 127.0.0.1:9910
 
 curl -fsS http://127.0.0.1:9910/health
 
-hermes plugins install discernible-io/hermes-identyclaw-a2a    # Enable? y + tools.override
-hermes plugins disable platforms/a2a                          # bundled A2A auto-loads
-hermes plugins install discernible-io/hermes-identyclaw-webhook
+hermes plugins install discernible-io/hermes-identyclaw-a2a --enable
+# Do NOT grant tools.override; do NOT disable platforms/a2a
+hermes tools enable identyclaw_a2a --platform cli             # + other platforms as needed
+hermes plugins install discernible-io/hermes-identyclaw-webhook --enable
+```
+
+Configure Passport peers **without** a static bearer (mint via sidecar
+`login_server`):
+
+```yaml
+# config.yaml
+a2a_agents:
+  peer_name:
+    url: https://peer.example:8443
+    capabilities: [concierge]
+    # omit auth:
+
+# .env
+# A2A_TRUSTED_PEERS=<passport_token_id>,...
+# A2A_PUBLIC_URL=https://YOUR.PUBLIC.HOST
+```
+
+Upgrading from the old overlay (`a2a_*` + `tools.override`):
+
+```bash
+bash "$HERMES_HOME/plugins/identyclaw-auth/scripts/migrate-path-a-a2a.sh"
 ```
 
 `hermes plugins install` does **not** start a long-lived Node process by itself. Use

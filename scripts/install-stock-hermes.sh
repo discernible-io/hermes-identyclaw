@@ -198,17 +198,25 @@ if ! curl -fsS "http://127.0.0.1:${IDENTYCLAW_AUTH_PORT:-9910}/health" >/dev/nul
   die "Auth sidecar not healthy on :${IDENTYCLAW_AUTH_PORT:-9910} — start it before enabling A2A/webhooks"
 fi
 
-# --- 4) A2A platform plugin --------------------------------------------------
-# Plugin id must be identyclaw-a2a (unique). Bundled key is platforms/a2a
-# (yaml name a2a-platform) — enabling "a2a-platform" would hit the bundled copy.
-log "Install IdentyClaw A2A overlay (hermes plugins install owner/repo)"
+# --- 4) A2A platform plugin (Path A: beside core, no tools.override) ----------
+# Plugin id must be identyclaw-a2a (unique). Registers platform identyclaw_a2a
+# and identyclaw_a2a_* tools beside bundled platforms/a2a — do NOT disable core
+# A2A and do NOT grant tools.override (that was the pre-0.2.0 overlay).
+log "Install IdentyClaw Passport A2A (Path A — beside core)"
 if [[ -d "$HERMES_HOME/plugins/identyclaw-a2a" ]]; then
-  hermes plugins install discernible-io/hermes-identyclaw-a2a --no-enable --force
+  hermes plugins install discernible-io/hermes-identyclaw-a2a --enable --force
 else
-  hermes plugins install discernible-io/hermes-identyclaw-a2a --no-enable
+  hermes plugins install discernible-io/hermes-identyclaw-a2a --enable
 fi
-hermes plugins disable platforms/a2a 2>/dev/null || true
-hermes plugins enable identyclaw-a2a --allow-tool-override
+hermes plugins enable identyclaw-a2a 2>/dev/null || true
+# Clear stale overlay knobs + enable identyclaw_a2a_* tools (idempotent).
+if [[ -x "$AUTH_ROOT/scripts/migrate-path-a-a2a.sh" ]]; then
+  bash "$AUTH_ROOT/scripts/migrate-path-a-a2a.sh" --plugins-already-installed || true
+else
+  for plat in cli tui gateway a2a identyclaw_a2a; do
+    hermes tools enable identyclaw_a2a --platform "$plat" 2>/dev/null || true
+  done
+fi
 
 # --- 5) Webhooks platform plugin --------------------------------------------
 log "Install IdentyClaw webhooks (hermes plugins install owner/repo)"
@@ -232,7 +240,7 @@ fi
 log "Verification"
 hermes plugins list || true
 echo
-echo "Config tips — minimal $HERMES_HOME/.env / config.yaml surface:"
+echo "Config tips — Path A ($HERMES_HOME/.env / config.yaml):"
 cat <<EOF
   HERMES_HOME=$HERMES_HOME
   NEAR_CREDENTIALS_FILE_PATH=.../secrets/near-credentials/<account>.json
@@ -240,21 +248,28 @@ cat <<EOF
   IDENTYCLAW_HOOKS_PORT=9911
   A2A_PUBLIC_URL=https://your.public.host   # Agent Card / discovery
   A2A_PORT=9900
+  A2A_HOST=0.0.0.0
+  A2A_TRUSTED_PEERS=<peer_token_id>,...     # required (fail-closed) unless A2A_ALLOW_ALL_USERS=true
+  # Do NOT set A2A_BEARER_TOKEN for RODiT/Passport peers
 
 plugins:
   enabled:
     - identyclaw-auth
     - identyclaw-a2a
     - identyclaw-webhooks
-  disabled:
-    - platforms/a2a
-  entries:
-    identyclaw-a2a:
-      enabled: true
-      allow_tool_override: true
-      # or: granted_capabilities: [tools.override]
+  # platforms/a2a may stay enabled — Path A sits beside it (no tools.override)
+
+a2a_agents:
+  peer_name:
+    url: https://peer.example:8443
+    capabilities: [concierge]
+    # omit auth: — static bearer skips Passport login_server
+
+Use identyclaw_a2a_call / identyclaw_a2a_discover (configured peer names only).
+Core a2a_* stays for non-Passport / API-key A2A peers.
 EOF
 
 echo
-echo "Stock Hermes IdentyClaw install complete."
+echo "Stock Hermes IdentyClaw install complete (Path A)."
 echo "Hermes HMAC /webhooks/{route} is untouched; RODiT hooks are on /hooks/*."
+echo "If upgrading from the old overlay: bash $AUTH_ROOT/scripts/migrate-path-a-a2a.sh"

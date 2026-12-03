@@ -9,12 +9,12 @@ description: >-
   mint on api.identyclaw.com. On Hermes, prefer `hermes identyclaw …` or the
   identyclaw_* tools (secrets under $HERMES_HOME/secrets/). Peer A2A/hooks need
   the auth sidecar on :9910 plus the A2A/webhook plugins.
-version: 1.5.0
+version: 1.6.0
 author: Discernible IO
 license: MIT
 compatibility: >-
   Hermes Agent plugin identyclaw-auth. Host helper: hermes identyclaw / idcp.
-  Optional peer stack: identyclaw-a2a + identyclaw-webhooks.
+  Optional peer stack: identyclaw-a2a (>=0.2.0 Path A) + identyclaw-webhooks.
 metadata:
   hermes:
     tags: [identity, hola, near, passport, api, enrollment, verification, rodit, a2a, webhooks, filesign]
@@ -35,7 +35,7 @@ hand-roll Ed25519 or paste JWTs into chat.
 | Path | Role |
 |------|------|
 | Plugin `identyclaw-auth` | CLI + tools + skill + Node sidecar |
-| Plugin `identyclaw-a2a` | Opt-in A2A Passport overlay |
+| Plugin `identyclaw-a2a` | Opt-in Passport A2A beside core (`identyclaw_a2a_*`) |
 | Plugin `identyclaw-webhooks` | Opt-in `/hooks/*` platform |
 | `$HERMES_HOME/secrets/near-credentials/*.json` | NEAR key (one active) |
 | `$HERMES_HOME/secrets/near-credentials/.active` | Basename of the live key |
@@ -61,34 +61,42 @@ Prefer tools (`identyclaw_me`, …) or:
 | verify_file | `hermes identyclaw verify_file (--path FILE \| --hash HEX) --sig PKG [--rpc]` | `@rodit/verify-signature` + optional NEAR `--rpc`; human report |
 | sidecar | `hermes identyclaw sidecar status\|start\|stop` | peer-stack dependency |
 
-## Passport peer stack (opt-in)
+## Passport peer stack (opt-in) — Path A
+
+`identyclaw-a2a` ≥0.2.0 registers platform `identyclaw_a2a` and tools
+`identyclaw_a2a_*` **beside** bundled `platforms/a2a`. Do **not** grant
+`tools.override` or disable core A2A. RODiT/Passport is **not** an API key.
 
 ```bash
 hermes identyclaw sidecar start          # 127.0.0.1:9910
 curl -fsS http://127.0.0.1:9910/health
 
-hermes plugins install discernible-io/hermes-identyclaw-a2a
-# Enable? y  ·  grant tools.override? y
-hermes plugins disable platforms/a2a
-
-hermes plugins install discernible-io/hermes-identyclaw-webhook
-# Enable? y
+hermes plugins install discernible-io/hermes-identyclaw-a2a --enable
+hermes tools enable identyclaw_a2a --platform cli
+hermes plugins install discernible-io/hermes-identyclaw-webhook --enable
 ```
 
 Or run the full playbook:  
 `bash $HERMES_HOME/plugins/identyclaw-auth/scripts/install-stock-hermes.sh`
 
+Upgrade from the old overlay:  
+`bash $HERMES_HOME/plugins/identyclaw-auth/scripts/migrate-path-a-a2a.sh`
+
 Then:
 
-- Inbound A2A uses Passport JWTs; identity = `token_id`
+- Inbound Passport A2A uses JWTs; identity = `token_id`
 - Peers login at `/api/login` + `/api/login/timestamp`
+- Outbound: `identyclaw_a2a_call` with a **name** from `a2a_agents` (omit `auth:`)
+- Set `A2A_TRUSTED_PEERS` to peer Passport `token_id`s (fail-closed)
 - Signed webhooks: `/hooks/wake`, `/hooks/agent`
 - Tool: `send_rodit_webhook` (never invent signatures)
 - Hermes HMAC `/webhooks/{route}` stays separate
+- Core `a2a_*` remains for non-Passport / API-key peers only
 
 ## Rules
 
-- Prefer `hermes identyclaw` / `identyclaw_*` tools / `send_rodit_webhook` over inventing signatures or pasting JWTs.
+- Prefer `hermes identyclaw` / `identyclaw_*` / `identyclaw_a2a_*` / `send_rodit_webhook` over inventing signatures or pasting JWTs / static A2A API keys for Passport peers.
+- Never put `auth: { type: bearer, token }` on a Passport peer in `a2a_agents` — that skips RODiT `login_server`.
 - One JWT **per API host** (home vs federated): `hermes identyclaw ensure_session --base https://peer…`
 - After inbound `verify_hola` → `verified: true`, immediately `create_hola` and reply on the **same channel**.
 - `create_hola --recipient` must be `MUNDO` or a bare peer `token_id` — **no spaces or slashes** (HOLA fields are `/`-delimited; spaced recipients produce lines that fail verify).
