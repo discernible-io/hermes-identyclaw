@@ -1,4 +1,4 @@
-"""Outbound A2A tools with Passport login_server via auth sidecar."""
+"""Outbound Passport A2A tools — configured peers only (no core tool override)."""
 
 from __future__ import annotations
 
@@ -12,7 +12,7 @@ from typing import Any, Optional
 from plugins.platforms.a2a import protocol, security
 from plugins.platforms.a2a.tools import (
     _DEFAULT_TIMEOUT,
-    _TOOLS,
+    _ORCHESTRATE_MAX_WORKERS,
     _a2a_tools_available,
     _configured_peers,
     _fetch_card,
@@ -20,22 +20,40 @@ from plugins.platforms.a2a.tools import (
     _match_peers_by_capability,
     _peer_from_entry,
     _reply_text_from_result,
-    _resolve_peer,
     _rpc_url,
-    a2a_discover,
-    a2a_history,
-    a2a_list,
+    a2a_discover as _core_a2a_discover,
+    a2a_history as _core_a2a_history,
+    a2a_list as _core_a2a_list,
 )
 
 logger = logging.getLogger(__name__)
+
+_TOOLSET = "identyclaw_a2a"
 
 # peer_url -> (jwt, expires_at_monotonic)
 _peer_jwt_cache: dict[str, tuple[str, float]] = {}
 _JWT_CACHE_TTL = 300.0
 
 
+def _resolve_configured_peer(agent: str) -> Optional[dict]:
+    """Resolve only named peers from config ``a2a_agents`` (never raw URLs)."""
+    name = (agent or "").strip()
+    if not name:
+        return None
+    if name.startswith(("http://", "https://")):
+        return None
+    entry = _configured_peers().get(name)
+    if not entry:
+        return None
+    return _peer_from_entry(
+        entry,
+        capabilities=entry.get("capabilities", []) or [],
+        tenant=entry.get("tenant", ""),
+    )
+
+
 def _auth_header_passport(peer: dict) -> dict:
-    """Static bearer from config, else login_server to peer base URL."""
+    """Static bearer from config, else login_server to the configured peer URL."""
     auth = peer.get("auth") or {}
     if auth.get("type") == "bearer" and auth.get("token"):
         return {"Authorization": f"Bearer {auth['token']}"}
@@ -112,22 +130,39 @@ _HTTP_CALL_ERRORS = {
 }
 
 
-def a2a_call(args: dict, **_: Any) -> str:
+def identyclaw_a2a_discover(args: dict, **kwargs: Any) -> str:
+    """Discover an Agent Card (no Passport mint)."""
+    return _core_a2a_discover(args, **kwargs)
+
+
+def identyclaw_a2a_list(args: dict, **kwargs: Any) -> str:
+    return _core_a2a_list(args, **kwargs)
+
+
+def identyclaw_a2a_history(args: dict, **kwargs: Any) -> str:
+    return _core_a2a_history(args, **kwargs)
+
+
+def identyclaw_a2a_call(args: dict, **_: Any) -> str:
     agent = str(args.get("agent") or args.get("agent_name") or args.get("name") or "").strip()
     message = str(args.get("message") or args.get("text") or args.get("task") or "").strip()
     context_id = str(args.get("context_id") or args.get("contextId") or "").strip()
     if not agent or not message:
         return "Error: both 'agent' and 'message' are required."
-    peer = _resolve_peer(agent)
+    if agent.startswith(("http://", "https://")):
+        return (
+            "Error: pass a configured peer name from a2a_agents, not a raw URL. "
+            "Passport login is minted only for allowlisted peers."
+        )
+    peer = _resolve_configured_peer(agent)
     if not peer or not peer.get("url"):
         return (
             f"Error: unknown agent '{agent}'. Configure it under 'a2a_agents' in config.yaml "
-            "or pass a full http(s):// URL."
+            "(name → url). Raw URLs are not accepted for Passport minting."
         )
     try:
         reply, reply_ctx, state = _send_task(agent, peer, message, context_id)
     except urllib.error.HTTPError as e:
-        # Invalidate cache on 401 so next call re-logins.
         base = (peer.get("url") or "").rstrip("/")
         _peer_jwt_cache.pop(base, None)
         return _HTTP_CALL_ERRORS.get(e.code, "Error: call to '{agent}' failed — HTTP {code}.").format(
@@ -142,17 +177,15 @@ def a2a_call(args: dict, **_: Any) -> str:
     body = reply or "(no text reply)"
     if state == protocol.STATE_INPUT_REQUIRED:
         body += (
-            f"\n\n(The peer needs more input — answer by calling a2a_call again "
+            f"\n\n(The peer needs more input — answer by calling identyclaw_a2a_call again "
             f"with context_id '{reply_ctx}'.)"
         )
     return f"{header}\n{body}"
 
 
-def a2a_orchestrate(args: dict, **_: Any) -> str:
+def identyclaw_a2a_orchestrate(args: dict, **_: Any) -> str:
     from concurrent.futures import ThreadPoolExecutor, as_completed
-    from plugins.platforms.a2a.tools import _ORCHESTRATE_MAX_WORKERS, _call_peer_sync
 
-    # Patch _call_peer_sync path by inlining with our _send_task
     capability = str(args.get("capability") or "").strip()
     message = str(args.get("message") or args.get("task") or "").strip()
     mode = str(args.get("mode") or "all").strip().lower()
@@ -198,22 +231,79 @@ def a2a_orchestrate(args: dict, **_: Any) -> str:
     )
 
 
-_OVERRIDE_TOOLS = {
-    "a2a_discover": a2a_discover,
-    "a2a_call": a2a_call,
-    "a2a_list": a2a_list,
-    "a2a_history": a2a_history,
-    "a2a_orchestrate": a2a_orchestrate,
-}
+_TOOL_SPECS = (
+    (
+        "identyclaw_a2a_discover",
+        identyclaw_a2a_discover,
+        "Fetch and summarize a peer Agent Card (no Passport mint).",
+        {
+            "url": {
+                "type": "string",
+                "description": "Peer base URL (e.g. https://peer.example.com:8443).",
+            }
+        },
+        ["url"],
+    ),
+    (
+        "identyclaw_a2a_call",
+        identyclaw_a2a_call,
+        "Send a message to a peer configured under a2a_agents (Passport login minted only for that peer).",
+        {
+            "agent": {
+                "type": "string",
+                "description": "Configured peer name from a2a_agents (not a raw URL).",
+            },
+            "message": {"type": "string", "description": "Message / task text."},
+            "context_id": {
+                "type": "string",
+                "description": "Optional continuing context id from a prior reply.",
+            },
+        },
+        ["agent", "message"],
+    ),
+    (
+        "identyclaw_a2a_list",
+        identyclaw_a2a_list,
+        "List configured a2a_agents peers.",
+        {},
+        [],
+    ),
+    (
+        "identyclaw_a2a_history",
+        identyclaw_a2a_history,
+        "Show recent A2A conversation history for a context.",
+        {
+            "context_id": {"type": "string", "description": "Context id to inspect."},
+        },
+        ["context_id"],
+    ),
+    (
+        "identyclaw_a2a_orchestrate",
+        identyclaw_a2a_orchestrate,
+        "Fan out a message to configured peers matching a capability (Passport mint per peer).",
+        {
+            "capability": {
+                "type": "string",
+                "description": "Capability tag to match (or '*' for all configured peers).",
+            },
+            "message": {"type": "string", "description": "Message / task text."},
+            "mode": {
+                "type": "string",
+                "description": "all | first | best (default all).",
+            },
+            "context_id": {"type": "string", "description": "Optional shared context id."},
+        },
+        ["capability", "message"],
+    ),
+)
 
 
 def register_tools(ctx) -> None:
-    for name, (handler, description, properties, required) in _TOOLS.items():
-        override_handler = _OVERRIDE_TOOLS.get(name, handler)
+    for name, handler, description, properties, required in _TOOL_SPECS:
         ctx.register_tool(
             name=name,
-            toolset="a2a",
-            handler=override_handler,
+            toolset=_TOOLSET,
+            handler=handler,
             description=description,
             schema={
                 "type": "object",
@@ -221,5 +311,4 @@ def register_tools(ctx) -> None:
                 "required": required,
             },
             check_fn=_a2a_tools_available,
-            override=True,
         )

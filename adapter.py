@@ -1,4 +1,4 @@
-"""Subclass bundled A2AAdapter: Passport security + /api/login* routes."""
+"""Passport A2A adapter beside bundled A2A: JWT security + /api/login* routes."""
 
 from __future__ import annotations
 
@@ -8,11 +8,14 @@ import logging
 from http.server import ThreadingHTTPServer
 from typing import Optional
 
+from gateway.config import Platform
 from plugins.platforms.a2a.adapter import A2AAdapter, A2ARequestHandler, _daemon_thread
 
 from .security import PassportA2ASecurityContext
 
 logger = logging.getLogger(__name__)
+
+_PLATFORM_NAME = "identyclaw_a2a"
 
 
 class IdentyClawA2ARequestHandler(A2ARequestHandler):
@@ -61,12 +64,25 @@ class IdentyClawA2ARequestHandler(A2ARequestHandler):
 
 
 class IdentyClawA2AAdapter(A2AAdapter):
-    """Bundled A2A plus Passport JWT security context and login routes."""
+    """Passport JWT A2A listener — registered as identyclaw_a2a, not core a2a."""
 
     def __init__(self, config, **kwargs):
         super().__init__(config=config, **kwargs)
+        # A2AAdapter hardcodes Platform("a2a"); rebind to our registered name.
+        self.platform = Platform(_PLATFORM_NAME)
         self._security_context = PassportA2ASecurityContext.capture()
         self.host = self._security_context.resolve_bind_host()
+        if (
+            not self._security_context.allow_all_users
+            and not self._security_context.trusted_peers
+            and self.host not in {"127.0.0.1", "localhost", "::1"}
+        ):
+            logger.error(
+                "IdentyClaw A2A: exposed on non-loopback bind %s with no "
+                "A2A_TRUSTED_PEERS; every dispatch will be refused (403). "
+                "Set A2A_TRUSTED_PEERS, or A2A_ALLOW_ALL_USERS=true for a trusted network.",
+                self.host,
+            )
 
     def _build_card(self, public_url: Optional[str] = None, agent: Optional[dict] = None) -> dict:
         card = super()._build_card(public_url=public_url, agent=agent)
@@ -98,9 +114,9 @@ class IdentyClawA2AAdapter(A2AAdapter):
             return False
         self._httpd.daemon_threads = True
         self._httpd.adapter = self  # type: ignore[attr-defined]
-        self._server_thread = _daemon_thread(self._httpd.serve_forever, "a2a-http")
+        self._server_thread = _daemon_thread(self._httpd.serve_forever, "identyclaw-a2a-http")
         self._watchdog_stop.clear()
-        self._watchdog_thread = _daemon_thread(self._watchdog_loop, "a2a-watchdog")
+        self._watchdog_thread = _daemon_thread(self._watchdog_loop, "identyclaw-a2a-watchdog")
         self._mark_connected()
         passport = (
             isinstance(self._security_context, PassportA2ASecurityContext)

@@ -139,6 +139,10 @@ class PassportA2ASecurityContext:
         return None
 
     def is_trusted_peer(self, identity: str) -> bool:
-        if self.allow_all_users or not self.trusted_peers:
+        # Match core A2A: fail-closed when the allowlist is empty unless the
+        # operator explicitly set A2A_ALLOW_ALL_USERS.
+        if self.allow_all_users:
             return True
+        if not self.trusted_peers:
+            return False
         return identity in self.trusted_peers
