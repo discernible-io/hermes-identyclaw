@@ -1,111 +1,57 @@
-# IdentyClaw A2A overlay for Hermes
+# IdentyClaw Passport A2A for Hermes
 
-Hermes **platform plugin** (`identyclaw-a2a`) that overlays bundled A2A with
-Passport JWT inbound auth (`token_id` identity), peer `/api/login` +
-`/api/login/timestamp`, and outbound `a2a_call` that mints per-peer JWTs via the
-**auth sidecar**.
+Hermes **platform plugin** (`identyclaw-a2a`) that adds Passport JWT A2A **beside**
+bundled `platforms/a2a` — it does **not** shadow core tools or require
+`tools.override`.
 
-**Depends on** the [`identyclaw-auth`](https://github.com/discernible-io/hermes-identyclaw-auth)
-plugin (`requires_plugins`) and a healthy auth sidecar on `:9910`.
+- Platform name: `identyclaw_a2a`
+- Tools: `identyclaw_a2a_discover` / `_call` / `_list` / `_history` / `_orchestrate`
+- Inbound: Passport JWT (`token_id` identity) + `/api/login*` via the auth sidecar
+- Outbound: Passport `login_server` **only** for peers under `a2a_agents`
+- Trust: fail-closed when `A2A_TRUSTED_PEERS` is empty (unless `A2A_ALLOW_ALL_USERS=true`)
 
-Follows the stock [Hermes Plugins](https://hermes-agent.nousresearch.com/docs/user-guide/features/plugins/) flow:
-`hermes plugins install owner/repo` → enable (opt-in) → capability consent.
+**Depends on** [`identyclaw-auth`](https://github.com/discernible-io/hermes-identyclaw-auth) `>=0.3.4`
+and a healthy auth sidecar on `:9910`.
 
-## Naming (important)
-
-| Surface | Value |
-|---------|-------|
-| GitHub repo | `discernible-io/hermes-identyclaw-a2a` |
-| Plugin id / install dir | `identyclaw-a2a` |
-| Bundled Hermes A2A | key `platforms/a2a`, yaml name `a2a-platform` |
-
-Do **not** reuse yaml name `a2a-platform`. `hermes plugins enable a2a-platform`
-resolves to the **bundled** adapter (`platforms/a2a`) first.
-
-Catalog submission is optional. `owner/repo` installs are the standard
-unreviewed Git path (same as any third-party plugin).
-
-## Install (default Hermes UX)
-
-Auth plugin + sidecar must be healthy first:
+## Install
 
 ```bash
 hermes plugins install discernible-io/hermes-identyclaw-auth --enable
 hermes identyclaw install-deps
-hermes identyclaw enroll && hermes identyclaw ensure_session
 hermes identyclaw sidecar start
-curl -fsS http://127.0.0.1:9910/health
-```
 
-Interactive A2A install (matches the Plugins guide — install, then answer the prompts):
-
-```bash
-export HERMES_HOME="${HERMES_HOME:-$HOME/.hermes}"
-
-hermes plugins install discernible-io/hermes-identyclaw-a2a
-# Enable 'identyclaw-a2a' now? → y
-# Grant tools.override? → y
-
-# Bundled A2A auto-loads; turn it off so this overlay owns the tools:
-hermes plugins disable platforms/a2a
-```
-
-Confirm:
-
-```bash
-hermes plugins list --plain --no-bundled
-hermes plugins capabilities identyclaw-a2a
-```
-
-Restart the gateway if it is already running (`hermes gateway restart`).
-
-### Scripted / non-interactive
-
-```bash
-hermes plugins install discernible-io/hermes-identyclaw-a2a --no-enable
-hermes plugins disable platforms/a2a
-hermes plugins enable identyclaw-a2a --allow-tool-override
-```
-
-Or one-shot enable after install (still grant override separately if there was no TTY):
-
-```bash
 hermes plugins install discernible-io/hermes-identyclaw-a2a --enable
-hermes plugins disable platforms/a2a
-hermes plugins enable identyclaw-a2a --allow-tool-override
+# Bundled platforms/a2a can stay enabled — this plugin sits beside it.
 ```
 
-### Config equivalent
+Configure peers and trust:
 
 ```yaml
-plugins:
-  enabled:
-    - identyclaw-auth
-    - identyclaw-a2a
-  disabled:
-    - platforms/a2a
-  entries:
-    identyclaw-a2a:
-      enabled: true
-      allow_tool_override: true
-      # or: granted_capabilities: [tools.override]
+a2a_agents:
+  lemuel:
+    url: https://identyclaw-concierge.identyclaw.com:8443
+    capabilities: [concierge]
+
+# env / .env
+# A2A_TRUSTED_PEERS=lhsrldbjsnlh,other_token_id
+# A2A_PUBLIC_URL=https://YOUR.PUBLIC.HOST:8443
 ```
-
-`optional_env` from `plugin.yaml` is prompted on `hermes plugins install` when unset.
-
-### Optional: true path-key override
-
-To shadow bundled A2A by the same discovery key (`platforms/a2a`), keep a copy
-under `$HERMES_HOME/plugins/platforms/a2a/` (directory name must be `a2a`) and
-`hermes plugins adopt platforms/a2a`. Prefer the unique `identyclaw-a2a` id +
-disable bundled for stock installs.
-
-## Full playbook
 
 ```bash
-bash "$HERMES_HOME/plugins/identyclaw-auth/scripts/install-stock-hermes.sh" \
-  --a2a-public-url "https://YOUR.PUBLIC.HOST"
+hermes plugins list
+# platforms: a2a (bundled) and identyclaw_a2a (Passport)
 ```
+
+## Tools vs core A2A
+
+| Need | Use |
+|------|-----|
+| Passport peer (mint JWT) | `identyclaw_a2a_call` with a **name** from `a2a_agents` |
+| Stock / non-Passport A2A | core `a2a_*` tools |
+| Discover a card (no mint) | `identyclaw_a2a_discover` or `a2a_discover` |
+
+Raw `https://…` agent arguments are **rejected** by `identyclaw_a2a_call` so the
+model cannot trigger Passport mint against arbitrary URLs.
 
 ## Env
 
@@ -113,8 +59,11 @@ bash "$HERMES_HOME/plugins/identyclaw-auth/scripts/install-stock-hermes.sh" \
 |----------|------|
 | `NEAR_CREDENTIALS_FILE_PATH` | JWT `aud` via RoditClient (sidecar) |
 | `IDENTYCLAW_AUTH_PORT` | Sidecar port (default `9910`) |
-| `A2A_PUBLIC_URL` | Public HTTPS base (Agent Card / discovery) |
+| `IDENTYCLAW_SIDECAR_TOKEN` | Sidecar bearer (or `secrets/identyclaw/sidecar-token`) |
+| `A2A_PUBLIC_URL` | Public HTTPS base (Agent Card) |
 | `A2A_PORT` / `A2A_HOST` | Inbound listen |
+| `A2A_TRUSTED_PEERS` | Fail-closed allowlist of peer identities |
+| `A2A_ALLOW_ALL_USERS` | Explicit opt-out of the allowlist |
 | `IDENTYCLAW_JWT_AUDIENCE` | Optional fallback only |
 
 <!-- discernible-io:product-links -->
