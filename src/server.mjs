@@ -33,6 +33,13 @@ import {
 import { listSessions, ensureSession, logout } from "./lib/session.mjs";
 import { ensureRoditCredentialEnv, defaultBaseUrl } from "./lib/paths.mjs";
 import { hashFile, signFile, verifyFile } from "./lib/file-sign.mjs";
+import {
+  assertAllowedApiBaseUrl,
+  assertJsonContentType,
+  assertLocalhostHost,
+  assertSidecarAuthorized,
+  loadOrCreateSidecarToken,
+} from "./lib/local-auth.mjs";
 
 const DEFAULT_HOST = "127.0.0.1";
 const DEFAULT_PORT = Number(process.env.IDENTYCLAW_AUTH_PORT || 9910);
@@ -92,18 +99,31 @@ function pathname(url) {
   }
 }
 
-export function createAuthServer({ host = DEFAULT_HOST, port = DEFAULT_PORT } = {}) {
+export function createAuthServer({
+  host = DEFAULT_HOST,
+  port = DEFAULT_PORT,
+  token = null,
+} = {}) {
   ensureRoditCredentialEnv();
   applyLoginMode(process.env.SECURITY_OPTIONS_LOGIN_MODE || "promiscuous");
+  const sidecarToken = token || loadOrCreateSidecarToken();
 
   const server = http.createServer(async (req, res) => {
     const path = pathname(req.url || "/");
     const method = (req.method || "GET").toUpperCase();
+    const listenPort = () => {
+      const addr = server.address();
+      return addr && typeof addr === "object" ? addr.port : port;
+    };
 
     try {
       if (method === "GET" && path === "/health") {
         return sendJson(res, 200, { ok: true, service: "hermes-identyclaw-auth" });
       }
+
+      assertLocalhostHost(req, { port: listenPort() });
+      assertSidecarAuthorized(req, sidecarToken);
+      assertJsonContentType(req);
 
       if (method === "GET" && path === "/v1/sessions") {
         return sendJson(res, 200, listSessions());
@@ -123,19 +143,21 @@ export function createAuthServer({ host = DEFAULT_HOST, port = DEFAULT_PORT } = 
 
       if (method === "POST" && path === "/v1/ensure_session") {
         const body = await readJsonBody(req);
+        // Body may name baseUrl only within the owner allowlist; never accept
+        // credentialsPath from callers (resolved from the profile home).
+        const baseUrl = assertAllowedApiBaseUrl(body.baseUrl || defaultBaseUrl());
         const result = await ensureSession({
-          baseUrl: body.baseUrl || defaultBaseUrl(),
+          baseUrl,
           force: !!body.force,
-          credentialsPath: body.credentialsPath || null,
+          credentialsPath: null,
         });
         return sendJson(res, 200, result);
       }
 
       if (method === "POST" && path === "/v1/logout") {
         const body = await readJsonBody(req);
-        const result = await logout({
-          baseUrl: body.baseUrl || defaultBaseUrl(),
-        });
+        const baseUrl = assertAllowedApiBaseUrl(body.baseUrl || defaultBaseUrl());
+        const result = await logout({ baseUrl });
         return sendJson(res, result.ok ? 200 : 502, result);
       }
 
@@ -150,9 +172,11 @@ export function createAuthServer({ host = DEFAULT_HOST, port = DEFAULT_PORT } = 
 
       if (method === "POST" && path === "/v1/login_server") {
         const body = await readJsonBody(req);
+        // Peer P2P login still needs an explicit apiEndpoint; never take
+        // credentialsPath from the request body.
         const result = await loginServerToPeer({
           apiEndpoint: body.apiEndpoint || body.peerUrl || null,
-          credentialsPath: body.credentialsPath || null,
+          credentialsPath: null,
         });
         return sendJson(res, 200, result);
       }
@@ -162,9 +186,20 @@ export function createAuthServer({ host = DEFAULT_HOST, port = DEFAULT_PORT } = 
         const auth = await getAuthServices();
         const client = await getClientClient();
         let publicKey = (body.publicKey || "").trim();
-        if (!publicKey && body.headers) {
-          const resolution = extractWebhookSignerKey(body.headers, client.getStateManager());
-          publicKey = resolution?.key?.trim() || "";
+        let signerId = null;
+        let signerResolution = null;
+        if (body.headers) {
+          signerResolution = extractWebhookSignerKey(
+            body.headers,
+            client.getStateManager()
+          );
+          if (!publicKey) {
+            publicKey = signerResolution?.key?.trim() || "";
+          }
+          signerId =
+            signerResolution?.implicitAccount ||
+            signerResolution?.implicit_account ||
+            null;
         }
         if (!publicKey) {
           return sendJson(res, 401, {
@@ -197,6 +232,8 @@ export function createAuthServer({ host = DEFAULT_HOST, port = DEFAULT_PORT } = 
           ...authResult,
           sessionId,
           sessionKnown,
+          signerId: authResult.isValid ? signerId : null,
+          signer_id: authResult.isValid ? signerId : null,
         });
       }
 
@@ -233,13 +270,14 @@ export function createAuthServer({ host = DEFAULT_HOST, port = DEFAULT_PORT } = 
         if (!body.addressee) {
           return sendJson(res, 400, { ok: false, error: "addressee required" });
         }
+        const baseUrl = assertAllowedApiBaseUrl(body.baseUrl || defaultBaseUrl());
         const result = await signFile({
           path: body.path || null,
           hash: body.hash || null,
           mode: body.mode || null,
           addressee: body.addressee,
-          baseUrl: body.baseUrl || defaultBaseUrl(),
-          credentialsPath: body.credentialsPath || null,
+          baseUrl,
+          credentialsPath: null,
           allowLegacy: body.allowLegacy ? true : null,
           filename: body.filename || null,
           mediaType: body.mediaType || null,
@@ -256,13 +294,17 @@ export function createAuthServer({ host = DEFAULT_HOST, port = DEFAULT_PORT } = 
         if (!body.path && !body.hash) {
           return sendJson(res, 400, { ok: false, error: "path and/or hash required" });
         }
+        const baseUrl =
+          body.baseUrl || body.base
+            ? assertAllowedApiBaseUrl(body.baseUrl || body.base)
+            : undefined;
         const report = await verifyFile({
           path: body.path || null,
           hash: body.hash || null,
           sig: pkg,
           apiPublicKey: body.apiPublicKey || null,
           expectedAddressee: body.expectedAddressee || body.expected || null,
-          baseUrl: body.baseUrl || body.base || undefined,
+          baseUrl,
           skipHmacApi: body.skipHmacApi === true,
         });
         return sendJson(res, report.verified ? 200 : 400, report);
@@ -303,9 +345,19 @@ export function createAuthServer({ host = DEFAULT_HOST, port = DEFAULT_PORT } = 
       return sendJson(res, 404, { error: "not found", path });
     } catch (err) {
       const message = err?.message || String(err);
-      const status = err?.code === "PAYLOAD_TOO_LARGE" ? 413 : 500;
+      const status =
+        err?.status ||
+        (err?.code === "PAYLOAD_TOO_LARGE"
+          ? 413
+          : err?.code === "UNAUTHORIZED"
+            ? 401
+            : err?.code === "UNSUPPORTED_MEDIA_TYPE"
+              ? 415
+              : err?.code === "BAD_HOST" || err?.code === "BASE_URL_NOT_ALLOWED"
+                ? 400
+                : 500);
       if (!res.headersSent) {
-        sendJson(res, status, { ok: false, error: message });
+        sendJson(res, status, { ok: false, error: message, code: err?.code || undefined });
       }
     }
   });
@@ -314,12 +366,15 @@ export function createAuthServer({ host = DEFAULT_HOST, port = DEFAULT_PORT } = 
     server,
     host,
     port,
+    token: sidecarToken,
     listen() {
       return new Promise((resolve, reject) => {
         server.once("error", reject);
         server.listen(port, host, () => {
           server.off("error", reject);
-          resolve({ host, port });
+          const addr = server.address();
+          const actualPort = addr && typeof addr === "object" ? addr.port : port;
+          resolve({ host, port: actualPort });
         });
       });
     },

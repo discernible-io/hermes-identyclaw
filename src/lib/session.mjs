@@ -15,9 +15,12 @@ import {
   ensureSecretsLayout,
 } from "./paths.mjs";
 import { loginServerToPeer } from "./rodit.mjs";
+import { assertAllowedApiBaseUrl } from "./local-auth.mjs";
 
 /**
  * Host-side API login. Returns metadata only (never prints full JWT).
+ * baseUrl must be IDENTYCLAW_BASE_URL (or an owner allowlisted host).
+ * credentialsPath is ignored from callers — resolved from the profile home.
  */
 export async function ensureSession({
   baseUrl = defaultBaseUrl(),
@@ -25,6 +28,9 @@ export async function ensureSession({
   force = false,
 } = {}) {
   ensureSecretsLayout();
+  baseUrl = assertAllowedApiBaseUrl(baseUrl);
+  // Never honor a caller-supplied credentials path for host login.
+  void credentialsPath;
   const existing = loadJwt(baseUrl);
   if (existing && !force) {
     const meta = loadSessionsMeta()[baseUrl] || {};
@@ -39,10 +45,10 @@ export async function ensureSession({
     };
   }
 
-  const creds = loadNearCredentials(credentialsPath);
+  const creds = loadNearCredentials(null);
   const login = await loginServerToPeer({
     apiEndpoint: baseUrl,
-    credentialsPath: credentialsPath || creds.path,
+    credentialsPath: null,
   });
 
   let tokenId = login.token_id || null;
@@ -158,6 +164,7 @@ export function listSessions() {
  * Skips the remote call when no JWT is cached. Never remints on 401.
  */
 export async function logout({ baseUrl = defaultBaseUrl() } = {}) {
+  baseUrl = assertAllowedApiBaseUrl(baseUrl);
   const jwt = loadJwt(baseUrl);
   let remote = { attempted: false, ok: false, status: null, body: null };
 

@@ -22,23 +22,8 @@ def register(ctx) -> None:
         import tools  # type: ignore
         from cli import _handle, _setup_argparse  # type: ignore
 
-    # Mirror OpenClaw first-start bootstrap: create a NEAR account when missing.
-    # Requires prior `hermes identyclaw install-deps` (Node tree). Never overwrites.
-    try:
-        if node_bridge.deps_installed() and not node_bridge.ensure_near_credentials_env():
-            result = node_bridge.ensure_enrolled(quiet=True)
-            if result.get("ok") and result.get("account_id"):
-                logger.info(
-                    "identyclaw-auth: NEAR account ready — paste account_id at purchase: %s",
-                    result["account_id"],
-                )
-            elif not result.get("ok") and not result.get("already"):
-                logger.info(
-                    "identyclaw-auth: NEAR account bootstrap skipped: %s",
-                    result.get("error") or result,
-                )
-    except Exception:
-        logger.debug("identyclaw-auth: enroll-on-register skipped", exc_info=True)
+    # Enrollment is explicit via `hermes identyclaw install-deps` / `enroll`
+    # — never create NEAR accounts inside register().
 
     toolset = "identyclaw-auth"
     registrations = (
