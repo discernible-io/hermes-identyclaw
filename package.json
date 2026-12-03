@@ -1,6 +1,6 @@
 {
   "name": "@identyclaw/hermes-identyclaw-auth",
-  "version": "0.3.3",
+  "version": "0.3.4",
   "private": false,
   "type": "module",
   "description": "IdentyClaw Passport auth Hermes plugin \u2014 idcp CLI + localhost RODiT sidecar",
@@ -22,10 +22,10 @@
   },
   "dependencies": {
     "@rodit/hola-client": "^0.1.3",
-    "@rodit/rodit-auth-be": "^10.1.0",
-    "@rodit/sign-file": "^0.1.0",
+    "@rodit/rodit-auth-be": "^10.1.2",
+    "@rodit/sign-file": "^0.1.1",
     "@rodit/verify-hola": "^0.1.7",
-    "@rodit/verify-signature": "^0.2.0",
+    "@rodit/verify-signature": "^0.2.2",
     "bs58": "^5.0.0",
     "hi-base32": "^0.5.1",
     "tweetnacl": "^1.0.3"
