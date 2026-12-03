@@ -2,15 +2,54 @@
 
 from __future__ import annotations
 
+import ipaddress
 import json
 import logging
+import socket
 from typing import Any
+from urllib.parse import urlparse
 
 logger = logging.getLogger(__name__)
 
 
 def _hooks_available() -> bool:
     return True
+
+
+def _is_blocked_ip(ip: ipaddress._BaseAddress) -> bool:
+    return bool(
+        ip.is_private
+        or ip.is_loopback
+        or ip.is_link_local
+        or ip.is_reserved
+        or ip.is_multicast
+        or ip.is_unspecified
+    )
+
+
+def assert_safe_https_url(url: str) -> str:
+    """Accept only https:// to public hosts (resolve, then check)."""
+    raw = (url or "").strip()
+    parsed = urlparse(raw)
+    if parsed.scheme.lower() != "https":
+        raise ValueError("url must be https://")
+    host = (parsed.hostname or "").strip().lower()
+    if not host:
+        raise ValueError("url host required")
+    if host in {"localhost", "metadata.google.internal"}:
+        raise ValueError("refusing loopback/metadata host")
+    try:
+        infos = socket.getaddrinfo(host, parsed.port or 443, type=socket.SOCK_STREAM)
+    except socket.gaierror as exc:
+        raise ValueError(f"unable to resolve host: {host}") from exc
+    if not infos:
+        raise ValueError(f"unable to resolve host: {host}")
+    for info in infos:
+        ip_str = info[4][0]
+        ip = ipaddress.ip_address(ip_str)
+        if _is_blocked_ip(ip):
+            raise ValueError(f"refusing private/loopback/link-local address {ip_str}")
+    return raw.rstrip("/")
 
 
 def send_rodit_webhook(args: dict, **_: Any) -> str:
@@ -25,8 +64,12 @@ def send_rodit_webhook(args: dict, **_: Any) -> str:
             f"Error: peer '{peer}' needs an explicit 'url' (Passport metadata.webhook_url base). "
             "Pass url=https://peer.example.com"
         )
+    try:
+        url = assert_safe_https_url(url)
+    except ValueError as e:
+        return f"Error: unsafe webhook url — {e}"
     if not text:
-        text = f"Webhook ping via send_rodit_webhook"
+        text = "Webhook ping via send_rodit_webhook"
     try:
         from .sidecar_client import send_webhook
 
@@ -62,7 +105,8 @@ def register_tools(ctx) -> None:
         handler=send_rodit_webhook,
         description=(
             "Send a RODiT-signed webhook to a peer gateway (/hooks/wake or /hooks/agent). "
-            "Requires the IdentyClaw auth sidecar. Never invent signatures or paste JWTs."
+            "Requires the IdentyClaw auth sidecar. Never invent signatures or paste JWTs. "
+            "Only https:// public hosts are accepted."
         ),
         schema={
             "type": "object",

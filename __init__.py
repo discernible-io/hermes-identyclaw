@@ -93,9 +93,11 @@ def register(ctx) -> None:
             validate_config=validate_config,
             is_connected=is_connected,
             required_env=[],
+            allowed_users_env="IDENTYCLAW_HOOKS_ALLOWED_USERS",
             install_hint=(
                 "Requires identyclaw-auth plugin + sidecar "
-                "(`hermes identyclaw sidecar start`, health on :9910)"
+                "(`hermes identyclaw sidecar start`, health on :9910). "
+                "Optional IDENTYCLAW_HOOKS_ALLOWED_USERS allowlists signer ids."
             ),
             setup_fn=interactive_setup,
             emoji="\U0001f517",
