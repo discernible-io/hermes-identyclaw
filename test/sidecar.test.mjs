@@ -49,9 +49,17 @@ describe("resolveInboundAudience", () => {
   });
 });
 
+function authHeaders(token, extra = {}) {
+  return {
+    authorization: `Bearer ${token}`,
+    "content-type": "application/json",
+    ...extra,
+  };
+}
+
 describe("auth sidecar HTTP surface", () => {
   it("serves /health on localhost without credentials", async () => {
-    const svc = createAuthServer({ host: "127.0.0.1", port: 0 });
+    const svc = createAuthServer({ host: "127.0.0.1", port: 0, token: "test-token" });
     await new Promise((resolve, reject) => {
       svc.server.listen(0, "127.0.0.1", () => resolve());
       svc.server.once("error", reject);
@@ -68,8 +76,70 @@ describe("auth sidecar HTTP surface", () => {
     }
   });
 
-  it("rejects validate_jwt without token", async () => {
-    const svc = createAuthServer({ host: "127.0.0.1", port: 0 });
+  it("rejects mutating routes without bearer token", async () => {
+    const svc = createAuthServer({ host: "127.0.0.1", port: 0, token: "test-token" });
+    await new Promise((resolve, reject) => {
+      svc.server.listen(0, "127.0.0.1", () => resolve());
+      svc.server.once("error", reject);
+    });
+    const { port } = svc.server.address();
+    try {
+      const res = await fetch(`http://127.0.0.1:${port}/v1/ensure_session`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({}),
+      });
+      assert.equal(res.status, 401);
+    } finally {
+      await new Promise((resolve) => svc.server.close(resolve));
+    }
+  });
+
+  it("rejects non-JSON Content-Type", async () => {
+    const svc = createAuthServer({ host: "127.0.0.1", port: 0, token: "test-token" });
+    await new Promise((resolve, reject) => {
+      svc.server.listen(0, "127.0.0.1", () => resolve());
+      svc.server.once("error", reject);
+    });
+    const { port } = svc.server.address();
+    try {
+      const res = await fetch(`http://127.0.0.1:${port}/v1/ensure_session`, {
+        method: "POST",
+        headers: {
+          authorization: "Bearer test-token",
+          "content-type": "text/plain",
+        },
+        body: "{}",
+      });
+      assert.equal(res.status, 415);
+    } finally {
+      await new Promise((resolve) => svc.server.close(resolve));
+    }
+  });
+
+  it("rejects ensure_session for non-allowlisted baseUrl", async () => {
+    const svc = createAuthServer({ host: "127.0.0.1", port: 0, token: "test-token" });
+    await new Promise((resolve, reject) => {
+      svc.server.listen(0, "127.0.0.1", () => resolve());
+      svc.server.once("error", reject);
+    });
+    const { port } = svc.server.address();
+    try {
+      const res = await fetch(`http://127.0.0.1:${port}/v1/ensure_session`, {
+        method: "POST",
+        headers: authHeaders("test-token"),
+        body: JSON.stringify({ baseUrl: "https://evil.example" }),
+      });
+      assert.equal(res.status, 400);
+      const body = await res.json();
+      assert.match(String(body.error || ""), /not allowed/i);
+    } finally {
+      await new Promise((resolve) => svc.server.close(resolve));
+    }
+  });
+
+  it("rejects validate_jwt without jwt payload token", async () => {
+    const svc = createAuthServer({ host: "127.0.0.1", port: 0, token: "test-token" });
     await new Promise((resolve, reject) => {
       svc.server.listen(0, "127.0.0.1", () => resolve());
       svc.server.once("error", reject);
@@ -78,7 +148,7 @@ describe("auth sidecar HTTP surface", () => {
     try {
       const res = await fetch(`http://127.0.0.1:${port}/v1/validate_jwt`, {
         method: "POST",
-        headers: { "content-type": "application/json" },
+        headers: authHeaders("test-token"),
         body: JSON.stringify({ token: "" }),
       });
       assert.equal(res.status, 401);
@@ -96,7 +166,7 @@ describe("auth sidecar HTTP surface", () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "filesign-side-"));
     const filePath = path.join(dir, "a.bin");
     fs.writeFileSync(filePath, "abc");
-    const svc = createAuthServer({ host: "127.0.0.1", port: 0 });
+    const svc = createAuthServer({ host: "127.0.0.1", port: 0, token: "test-token" });
     await new Promise((resolve, reject) => {
       svc.server.listen(0, "127.0.0.1", () => resolve());
       svc.server.once("error", reject);
@@ -105,7 +175,7 @@ describe("auth sidecar HTTP surface", () => {
     try {
       const res = await fetch(`http://127.0.0.1:${port}/v1/hash_file`, {
         method: "POST",
-        headers: { "content-type": "application/json" },
+        headers: authHeaders("test-token"),
         body: JSON.stringify({ path: filePath, mode: "raw" }),
       });
       assert.equal(res.status, 200);
@@ -119,15 +189,17 @@ describe("auth sidecar HTTP surface", () => {
     }
   });
 
-  it("exposes /api/login/timestamp without Passport", async () => {
-    const svc = createAuthServer({ host: "127.0.0.1", port: 0 });
+  it("exposes /api/login/timestamp with bearer token", async () => {
+    const svc = createAuthServer({ host: "127.0.0.1", port: 0, token: "test-token" });
     await new Promise((resolve, reject) => {
       svc.server.listen(0, "127.0.0.1", () => resolve());
       svc.server.once("error", reject);
     });
     const { port } = svc.server.address();
     try {
-      const res = await fetch(`http://127.0.0.1:${port}/api/login/timestamp`);
+      const res = await fetch(`http://127.0.0.1:${port}/api/login/timestamp`, {
+        headers: { authorization: "Bearer test-token" },
+      });
       assert.equal(res.status, 200);
       const body = await res.json();
       assert.equal(typeof body.timestamp, "number");
@@ -143,14 +215,16 @@ describe("auth sidecar HTTP surface", () => {
     delete process.env.NEAR_CREDENTIALS_FILE_PATH;
     delete process.env.RODIT_NEAR_CREDENTIALS_SOURCE;
     delete process.env.IDENTYCLAW_ACCOUNT_ID;
-    const svc = createAuthServer({ host: "127.0.0.1", port: 0 });
+    const svc = createAuthServer({ host: "127.0.0.1", port: 0, token: "test-token" });
     await new Promise((resolve, reject) => {
       svc.server.listen(0, "127.0.0.1", () => resolve());
       svc.server.once("error", reject);
     });
     const { port } = svc.server.address();
     try {
-      const res = await fetch(`http://127.0.0.1:${port}/v1/own_passport`);
+      const res = await fetch(`http://127.0.0.1:${port}/v1/own_passport`, {
+        headers: { authorization: "Bearer test-token" },
+      });
       assert.equal(res.status, 503);
       const body = await res.json();
       assert.equal(body.ok, false);
@@ -184,8 +258,10 @@ describe("logout clears cached jwt", () => {
     const fs = await import("node:fs");
     const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "identyclaw-logout-"));
     const prevHome = process.env.IDENTYCLAW_HOME;
+    const prevBase = process.env.IDENTYCLAW_BASE_URL;
     const prevFetch = globalThis.fetch;
     process.env.IDENTYCLAW_HOME = tmp;
+    process.env.IDENTYCLAW_BASE_URL = "https://api.example.test";
     try {
       const { saveJwt, loadJwt, loadSessionsMeta } = await import("../src/lib/paths.mjs");
       const { logout, listSessions } = await import("../src/lib/session.mjs");
@@ -229,6 +305,8 @@ describe("logout clears cached jwt", () => {
       globalThis.fetch = prevFetch;
       if (prevHome === undefined) delete process.env.IDENTYCLAW_HOME;
       else process.env.IDENTYCLAW_HOME = prevHome;
+      if (prevBase === undefined) delete process.env.IDENTYCLAW_BASE_URL;
+      else process.env.IDENTYCLAW_BASE_URL = prevBase;
       fs.rmSync(tmp, { recursive: true, force: true });
     }
   });

@@ -19,8 +19,55 @@ IDCP_SCRIPT = PLUGIN_ROOT / "bin" / "idcp.mjs"
 SIDECAR_SCRIPT = PLUGIN_ROOT / "bin" / "sidecar.mjs"
 PACKAGE_JSON = PLUGIN_ROOT / "package.json"
 
+# Env keys the Node child is allowed to inherit (no provider API keys).
+_CHILD_ENV_ALLOW = {
+    "PATH",
+    "HOME",
+    "USER",
+    "LANG",
+    "LC_ALL",
+    "LC_CTYPE",
+    "TMPDIR",
+    "TMP",
+    "TEMP",
+    "NODE_OPTIONS",
+    "IDENTYCLAW_HOME",
+    "HERMES_HOME",
+    "HERMES_APP_DIR",
+    "IDENTYCLAW_BASE_URL",
+    "IDENTYCLAW_ALLOWED_BASE_URLS",
+    "IDENTYCLAW_AUTH_HOST",
+    "IDENTYCLAW_AUTH_PORT",
+    "IDENTYCLAW_SIDECAR_TOKEN",
+    "IDENTYCLAW_NODE_BIN",
+    "IDENTYCLAW_JWT_AUDIENCE",
+    "IDENTYCLAW_JWT_ISSUER",
+    "IDENTYCLAW_NEAR_CREDENTIALS_DIR",
+    "IDENTYCLAW_NEAR_CONTRACT_ID",
+    "IDENTYCLAW_ACCOUNT_ID",
+    "IDENTYCLAW_NEAR_PRIVATE_KEY",
+    "NEAR_CREDENTIALS_FILE_PATH",
+    "CREDENTIALS_FILE_PATH",
+    "RODIT_NEAR_CREDENTIALS_SOURCE",
+    "NEAR_RPC_URL",
+    "NEAR_CONTRACT_ID",
+    "SECURITY_OPTIONS_LOGIN_MODE",
+    "LOG_LEVEL",
+    "SUPPRESS_NO_CONFIG_WARNING",
+    "SUPPRESS_STRICTNESS_CHECK",
+}
+
 
 def hermes_home() -> Path:
+    """Resolve the active Hermes profile home (per call, not launch-time)."""
+    try:
+        from hermes_constants import get_hermes_home
+
+        home = get_hermes_home()
+        if home:
+            return Path(str(home)).expanduser().resolve()
+    except Exception:
+        pass
     raw = (
         os.getenv("IDENTYCLAW_HOME")
         or os.getenv("HERMES_APP_DIR")
@@ -60,8 +107,75 @@ def sidecar_base() -> str:
 
 
 def sidecar_autostart_enabled() -> bool:
-    raw = (os.getenv("IDENTYCLAW_SIDECAR_AUTOSTART") or "true").strip().lower()
-    return raw not in {"0", "false", "no", "off"}
+    # Default off — start via `hermes identyclaw sidecar start` / install path.
+    raw = (os.getenv("IDENTYCLAW_SIDECAR_AUTOSTART") or "false").strip().lower()
+    return raw in {"1", "true", "yes", "on"}
+
+
+def plugin_state_path() -> Path:
+    return hermes_home() / "secrets" / "identyclaw" / "plugin-state.json"
+
+
+def sidecar_token_path() -> Path:
+    return hermes_home() / "secrets" / "identyclaw" / "sidecar-token"
+
+
+def load_plugin_state() -> dict[str, Any]:
+    path = plugin_state_path()
+    if not path.is_file():
+        return {}
+    try:
+        raw = json.loads(path.read_text(encoding="utf-8"))
+        return raw if isinstance(raw, dict) else {}
+    except (OSError, json.JSONDecodeError, TypeError):
+        return {}
+
+
+def save_plugin_state(update: dict[str, Any]) -> Path:
+    path = plugin_state_path()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        os.chmod(path.parent, 0o700)
+    except OSError:
+        pass
+    state = load_plugin_state()
+    state.update(update)
+    path.write_text(json.dumps(state, indent=2) + "\n", encoding="utf-8")
+    try:
+        os.chmod(path, 0o600)
+    except OSError:
+        pass
+    return path
+
+
+def load_or_create_sidecar_token() -> str:
+    """Per-install bearer token for the localhost sidecar (0600 on disk)."""
+    env = (os.getenv("IDENTYCLAW_SIDECAR_TOKEN") or "").strip()
+    if env:
+        return env
+    path = sidecar_token_path()
+    try:
+        if path.is_file():
+            existing = path.read_text(encoding="utf-8").strip()
+            if existing:
+                return existing
+    except OSError:
+        pass
+    import secrets
+
+    token = secrets.token_urlsafe(32)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        os.chmod(path.parent, 0o700)
+    except OSError:
+        pass
+    path.write_text(f"{token}\n", encoding="utf-8")
+    try:
+        os.chmod(path, 0o600)
+    except OSError:
+        pass
+    save_plugin_state({"sidecar_token_path": str(path)})
+    return token
 
 
 def run_dir() -> Path:
@@ -173,42 +287,37 @@ def resolve_active_near_credentials() -> Optional[str]:
     return str(candidates[0].resolve())
 
 
-def ensure_near_credentials_env() -> Optional[str]:
-    """Populate NEAR_CREDENTIALS_FILE_PATH from secrets layout when unset."""
+def ensure_near_credentials_env(*, mutate_process: bool = False) -> Optional[str]:
+    """Resolve NEAR credentials for the active profile.
+
+    Does not mutate process env by default (multi-profile gateways must not
+    share one identity). Pass mutate_process=True only for explicit CLI enroll.
+    """
     chosen = resolve_active_near_credentials()
     if not chosen:
         return None
-    os.environ["NEAR_CREDENTIALS_FILE_PATH"] = chosen
-    os.environ.setdefault("RODIT_NEAR_CREDENTIALS_SOURCE", "file")
     pin_active_near_credentials(chosen)
+    if mutate_process:
+        os.environ["NEAR_CREDENTIALS_FILE_PATH"] = chosen
+        os.environ.setdefault("RODIT_NEAR_CREDENTIALS_SOURCE", "file")
     return chosen
 
 
-def seed_near_credentials_into_dotenv(credentials_path: str) -> bool:
-    """Ensure NEAR_CREDENTIALS_FILE_PATH is recorded in $HERMES_HOME/.env."""
+def seed_near_credentials_into_state(credentials_path: str) -> bool:
+    """Record credentials path in the plugin state file (not Hermes .env)."""
     path = (credentials_path or "").strip()
     if not path:
         return False
-    env_file = hermes_home() / ".env"
     try:
-        env_file.parent.mkdir(parents=True, exist_ok=True)
-        if env_file.is_file():
-            text = env_file.read_text(encoding="utf-8")
-            if any(line.startswith("NEAR_CREDENTIALS_FILE_PATH=") for line in text.splitlines()):
-                return False
-        else:
-            text = ""
-        with env_file.open("a", encoding="utf-8") as fh:
-            if text and not text.endswith("\n"):
-                fh.write("\n")
-            fh.write(f"NEAR_CREDENTIALS_FILE_PATH={path}\n")
-        try:
-            os.chmod(env_file, 0o600)
-        except OSError:
-            pass
+        save_plugin_state(
+            {
+                "NEAR_CREDENTIALS_FILE_PATH": path,
+                "updated_at": __import__("datetime").datetime.utcnow().isoformat() + "Z",
+            }
+        )
         return True
     except OSError as exc:
-        logger.warning("identyclaw-auth: could not seed .env with NEAR credentials: %s", exc)
+        logger.warning("identyclaw-auth: could not update plugin state: %s", exc)
         return False
 
 
@@ -282,7 +391,7 @@ def ensure_enrolled(*, quiet: bool = False) -> dict[str, Any]:
                 f"Multiple credential files present ({len(payload['files'])}). "
                 "Use only the printed account_id / credentials path."
             )
-        seed_near_credentials_into_dotenv(credentials)
+        seed_near_credentials_into_state(credentials)
         if not quiet and account_id:
             _print_account_id_banner(account_id, credentials=credentials, already=True)
         return payload
@@ -300,17 +409,13 @@ def ensure_enrolled(*, quiet: bool = False) -> dict[str, Any]:
     if not isinstance(payload, dict):
         return {"ok": False, "error": "enroll returned unexpected payload", "raw": payload}
 
-    credentials = ensure_near_credentials_env()
+    credentials = ensure_near_credentials_env(mutate_process=True)
     if not credentials and payload.get("credentials"):
         credentials = str(payload["credentials"])
-        os.environ["NEAR_CREDENTIALS_FILE_PATH"] = credentials
-        os.environ.setdefault("RODIT_NEAR_CREDENTIALS_SOURCE", "file")
         pin_active_near_credentials(credentials)
     if credentials:
         payload["credentials"] = credentials
-        seed_near_credentials_into_dotenv(credentials)
-        os.environ["NEAR_CREDENTIALS_FILE_PATH"] = credentials
-        os.environ.setdefault("RODIT_NEAR_CREDENTIALS_SOURCE", "file")
+        seed_near_credentials_into_state(credentials)
         pin_active_near_credentials(credentials)
 
     account_id = payload.get("account_id")
@@ -332,14 +437,30 @@ def ensure_enrolled(*, quiet: bool = False) -> dict[str, Any]:
 
 
 def _child_env() -> dict[str, str]:
-    env = os.environ.copy()
+    """Minimal env for Node children — no provider keys from the gateway process."""
     home = str(hermes_home())
-    env.setdefault("HERMES_HOME", home)
-    env.setdefault("IDENTYCLAW_HOME", home)
-    ensure_near_credentials_env()
-    if os.getenv("NEAR_CREDENTIALS_FILE_PATH"):
-        env["NEAR_CREDENTIALS_FILE_PATH"] = os.environ["NEAR_CREDENTIALS_FILE_PATH"]
+    env: dict[str, str] = {}
+    for key in _CHILD_ENV_ALLOW:
+        val = os.environ.get(key)
+        if val is not None and val != "":
+            env[key] = val
+    env["HERMES_HOME"] = home
+    env["IDENTYCLAW_HOME"] = home
+    env.setdefault("HOME", os.environ.get("HOME") or home)
+    env.setdefault("PATH", os.environ.get("PATH") or "/usr/bin:/bin")
+    creds = ensure_near_credentials_env(mutate_process=False)
+    if not creds:
+        state = load_plugin_state()
+        creds = str(state.get("NEAR_CREDENTIALS_FILE_PATH") or "").strip() or None
+    if creds:
+        env["NEAR_CREDENTIALS_FILE_PATH"] = creds
+        env["CREDENTIALS_FILE_PATH"] = creds
         env.setdefault("RODIT_NEAR_CREDENTIALS_SOURCE", "file")
+    token = load_or_create_sidecar_token()
+    env["IDENTYCLAW_SIDECAR_TOKEN"] = token
+    env.setdefault("SUPPRESS_NO_CONFIG_WARNING", "true")
+    env.setdefault("SUPPRESS_STRICTNESS_CHECK", "true")
+    env.setdefault("LOG_LEVEL", "error")
     return env
 
 
@@ -403,11 +524,19 @@ def run_idcp(argv: Sequence[str], *, timeout: Optional[float] = 120.0) -> dict[s
     return payload
 
 
+def _sidecar_headers(*, auth: bool = False) -> dict[str, str]:
+    headers = {"Accept": "application/json"}
+    if auth:
+        headers["Authorization"] = f"Bearer {load_or_create_sidecar_token()}"
+        headers["Content-Type"] = "application/json"
+    return headers
+
+
 def sidecar_health(timeout: float = 2.0) -> bool:
     try:
         req = urllib.request.Request(
             sidecar_base().rstrip("/") + "/health",
-            headers={"Accept": "application/json"},
+            headers=_sidecar_headers(auth=False),
             method="GET",
         )
         with urllib.request.urlopen(req, timeout=timeout) as resp:  # noqa: S310 — localhost
@@ -415,6 +544,38 @@ def sidecar_health(timeout: float = 2.0) -> bool:
             return bool(data.get("ok"))
     except Exception:
         return False
+
+
+def sidecar_request(
+    method: str,
+    path: str,
+    *,
+    body: Optional[dict[str, Any]] = None,
+    timeout: float = 60.0,
+) -> dict[str, Any]:
+    """Authenticated JSON call to the localhost sidecar (not /health)."""
+    data = None if body is None else json.dumps(body).encode("utf-8")
+    headers = _sidecar_headers(auth=True)
+    if body is None and method.upper() == "GET":
+        headers.pop("Content-Type", None)
+    req = urllib.request.Request(
+        sidecar_base().rstrip("/") + path,
+        data=data,
+        headers=headers,
+        method=method.upper(),
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as resp:  # noqa: S310 — localhost
+            return json.loads(resp.read().decode("utf-8"))
+    except urllib.error.HTTPError as e:
+        try:
+            payload = json.loads(e.read().decode("utf-8"))
+        except Exception:
+            payload = {"ok": False, "error": str(e), "status": e.code}
+        if isinstance(payload, dict):
+            payload.setdefault("ok", False)
+            return payload
+        return {"ok": False, "error": str(e), "status": e.code}
 
 
 def read_pid() -> Optional[int]:
@@ -458,13 +619,11 @@ def start_sidecar(*, foreground: bool = False) -> dict[str, Any]:
         return {"ok": True, "already": True, **sidecar_status()}
 
     if not deps_installed():
-        code = install_node_deps()
-        if code != 0 or not deps_installed():
-            return {
-                "ok": False,
-                "error": "Failed to install Node dependencies",
-                "hint": f"cd {PLUGIN_ROOT} && npm ci",
-            }
+        return {
+            "ok": False,
+            "error": "Node dependencies not installed",
+            "hint": "Run: hermes identyclaw install-deps",
+        }
 
     if not SIDECAR_SCRIPT.is_file():
         return {"ok": False, "error": f"sidecar missing at {SIDECAR_SCRIPT}"}
@@ -479,7 +638,8 @@ def start_sidecar(*, foreground: bool = False) -> dict[str, Any]:
             **sidecar_status(),
         }
 
-    ensure_near_credentials_env()
+    ensure_near_credentials_env(mutate_process=False)
+    load_or_create_sidecar_token()
     port = auth_port()
     env = _child_env()
     env["IDENTYCLAW_AUTH_PORT"] = str(port)

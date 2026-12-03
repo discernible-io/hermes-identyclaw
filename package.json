@@ -1,9 +1,9 @@
 {
   "name": "@identyclaw/hermes-identyclaw-auth",
-  "version": "0.3.0",
+  "version": "0.3.3",
   "private": false,
   "type": "module",
-  "description": "IdentyClaw Passport auth Hermes plugin — idcp CLI + localhost RODiT sidecar",
+  "description": "IdentyClaw Passport auth Hermes plugin \u2014 idcp CLI + localhost RODiT sidecar",
   "bin": {
     "idcp": "./bin/idcp.mjs",
     "identyclaw-auth-sidecar": "./bin/sidecar.mjs"

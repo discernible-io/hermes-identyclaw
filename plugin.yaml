@@ -1,6 +1,6 @@
 name: identyclaw-auth
 label: IdentyClaw Auth
-version: 0.3.0
+version: 0.3.3
 manifest_version: 2
 api_version: 1
 description: >
@@ -11,6 +11,8 @@ author: Discernible IO
 license: Apache-2.0
 homepage: https://github.com/discernible-io/hermes-identyclaw-auth
 tags: [identity, passport, near, rodit, hola, auth, sidecar]
+provides_hooks:
+  - on_session_start
 provides_tools:
   - identyclaw_enroll
   - identyclaw_ensure_session
@@ -47,11 +49,17 @@ optional_env:
   - name: IDENTYCLAW_SIDECAR_AUTOSTART
     description: >
       When true, session-start may spawn the Node sidecar if it is not already
-      listening and NEAR credentials exist (default true). Peer plugins still
+      listening and NEAR credentials exist (default false). Peer plugins still
       health-check :9910. Install alone does not start the process — use
       `hermes identyclaw sidecar start` or the optional systemd unit.
     prompt: "Auto-start auth sidecar when missing? (true/false)"
     password: false
+  - name: IDENTYCLAW_SIDECAR_TOKEN
+    description: >
+      Bearer token for localhost sidecar routes (except /health). Auto-created
+      under $HERMES_HOME/secrets/identyclaw/sidecar-token (0600) when unset.
+    prompt: "(optional) Sidecar bearer token"
+    password: true
   - name: IDENTYCLAW_NODE_BIN
     description: "Path to the node binary (default: node on PATH)."
     prompt: "Node executable path"
@@ -59,6 +67,12 @@ optional_env:
   - name: IDENTYCLAW_BASE_URL
     description: "IdentyClaw API base URL (default https://api.identyclaw.com)."
     prompt: "IdentyClaw API base URL"
+    password: false
+  - name: IDENTYCLAW_ALLOWED_BASE_URLS
+    description: >
+      Optional comma-separated extra API bases allowed for host-login /
+      ensure_session (federation). IDENTYCLAW_BASE_URL is always allowed.
+    prompt: "(optional) Extra allowed API base URLs"
     password: false
   - name: IDENTYCLAW_JWT_AUDIENCE
     description: >
