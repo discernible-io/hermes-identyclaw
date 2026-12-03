@@ -6,6 +6,7 @@ import json
 import os
 import urllib.error
 import urllib.request
+from pathlib import Path
 from typing import Any, Optional
 
 
@@ -15,12 +16,55 @@ def sidecar_base() -> str:
     return f"http://{host}:{port}"
 
 
+def _hermes_home() -> Path:
+    try:
+        from hermes_constants import get_hermes_home
+
+        home = get_hermes_home()
+        if home:
+            return Path(str(home)).expanduser().resolve()
+    except Exception:
+        pass
+    raw = (
+        os.getenv("IDENTYCLAW_HOME")
+        or os.getenv("HERMES_APP_DIR")
+        or os.getenv("HERMES_HOME")
+        or ""
+    ).strip()
+    if raw:
+        return Path(raw).expanduser().resolve()
+    return (Path.home() / ".hermes").resolve()
+
+
+def sidecar_token() -> str:
+    env = (os.getenv("IDENTYCLAW_SIDECAR_TOKEN") or "").strip()
+    if env:
+        return env
+    path = _hermes_home() / "secrets" / "identyclaw" / "sidecar-token"
+    try:
+        if path.is_file():
+            return path.read_text(encoding="utf-8").strip()
+    except OSError:
+        pass
+    return ""
+
+
+def _headers(*, auth: bool = False) -> dict[str, str]:
+    headers = {"Accept": "application/json"}
+    if auth:
+        token = sidecar_token()
+        if token:
+            headers["Authorization"] = f"Bearer {token}"
+        headers["Content-Type"] = "application/json"
+    return headers
+
+
 def _post(path: str, body: dict, timeout: float = 60.0) -> dict:
     data = json.dumps(body).encode("utf-8")
     req = urllib.request.Request(
         sidecar_base().rstrip("/") + path,
         data=data,
-        headers={"Content-Type": "application/json", "Accept": "application/json"},
+        headers=_headers(auth=True),
         method="POST",
     )
     try:
@@ -36,10 +80,10 @@ def _post(path: str, body: dict, timeout: float = 60.0) -> dict:
         return payload
 
 
-def _get(path: str, timeout: float = 10.0) -> dict:
+def _get(path: str, timeout: float = 10.0, *, auth: bool = False) -> dict:
     req = urllib.request.Request(
         sidecar_base().rstrip("/") + path,
-        headers={"Accept": "application/json"},
+        headers=_headers(auth=auth),
         method="GET",
     )
     with urllib.request.urlopen(req, timeout=timeout) as resp:  # noqa: S310
@@ -55,7 +99,7 @@ def health() -> bool:
 
 def own_passport() -> dict[str, Any]:
     """Passport fields from RoditClient.getConfigOwnRodit() via the sidecar."""
-    return _get("/v1/own_passport", timeout=30.0)
+    return _get("/v1/own_passport", timeout=30.0, auth=True)
 
 
 def validate_jwt(
@@ -121,7 +165,7 @@ def send_webhook(
 
 
 def proxy_login_timestamp() -> dict[str, Any]:
-    return _get("/api/login/timestamp")
+    return _get("/api/login/timestamp", auth=True)
 
 
 def proxy_login(body: dict) -> tuple[int, dict]:
@@ -130,7 +174,7 @@ def proxy_login(body: dict) -> tuple[int, dict]:
     req = urllib.request.Request(
         sidecar_base().rstrip("/") + "/api/login",
         data=data,
-        headers={"Content-Type": "application/json", "Accept": "application/json"},
+        headers=_headers(auth=True),
         method="POST",
     )
     try:
