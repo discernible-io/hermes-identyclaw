@@ -21,11 +21,11 @@
     "node": ">=22.19.0"
   },
   "dependencies": {
-    "@rodit/hola-client": "^0.1.3",
-    "@rodit/rodit-auth-be": "^10.1.2",
-    "@rodit/sign-file": "^0.2.0",
-    "@rodit/verify-hola": "^0.1.7",
-    "@rodit/verify-signature": "^0.3.0",
+    "@rodit/hola-client": "0.1.3",
+    "@rodit/rodit-auth-be": "10.1.2",
+    "@rodit/sign-file": "0.2.0",
+    "@rodit/verify-hola": "0.1.7",
+    "@rodit/verify-signature": "0.3.0",
     "bs58": "^5.0.0",
     "hi-base32": "^0.5.1",
     "tweetnacl": "^1.0.3"
