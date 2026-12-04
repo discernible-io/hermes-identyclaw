@@ -109,6 +109,18 @@ def _parse_peer_tiers_env(raw: str) -> dict[str, PeerTier]:
     return out
 
 
+def fold_trusted_peers_alias(
+    tiers: dict[str, PeerTier], trusted_peers
+) -> dict[str, PeerTier]:
+    """Deprecated A2A_TRUSTED_PEERS maps to the trusted tier and does not gate conversation."""
+    out = dict(tiers)
+    for peer in trusted_peers or ():
+        ident = str(peer).strip()
+        if ident:
+            out.setdefault(ident, PeerTier.TRUSTED)
+    return out
+
+
 def promote_peer(identity: str, tier: PeerTier = PeerTier.ACQUAINTANCE) -> None:
     """Session-scoped promotion (e.g. after a successful HOLA verify)."""
     ident = (identity or "").strip()
@@ -178,10 +190,10 @@ class PassportA2ASecurityContext:
 
         base = A2ASecurityContext.capture()
         audience, issuer = _resolve_passport_identity()
-        tiers = _parse_peer_tiers_env(_startup_env("A2A_PEER_TIERS"))
-        # Deprecated alias: A2A_TRUSTED_PEERS → trusted tier (nothing breaks).
-        for peer in base.trusted_peers:
-            tiers.setdefault(peer, PeerTier.TRUSTED)
+        tiers = fold_trusted_peers_alias(
+            _parse_peer_tiers_env(_startup_env("A2A_PEER_TIERS")),
+            base.trusted_peers,
+        )
         return cls(
             jwt_audience=audience,
             jwt_issuer=issuer,

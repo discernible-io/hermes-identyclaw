@@ -240,8 +240,17 @@ class IdentyClawA2AAdapter(A2AAdapter):
                 (self.host, self.port), IdentyClawA2ARequestHandler
             )
         except OSError as e:
-            logger.error("IdentyClaw A2A: could not bind %s:%s — %s", self.host, self.port, e)
-            self._set_fatal_error("bind_failed", f"A2A bind failed: {e}", retryable=True)
+            import errno
+
+            code = "EADDRINUSE" if getattr(e, "errno", None) == errno.EADDRINUSE else "BIND_FAILED"
+            logger.error(
+                "IdentyClaw A2A: %s could not bind %s:%s — %s",
+                code,
+                self.host,
+                self.port,
+                e,
+            )
+            self._set_fatal_error(code.lower(), f"A2A {code}: {e}", retryable=True)
             return False
         self._httpd.daemon_threads = True
         self._httpd.adapter = self  # type: ignore[attr-defined]

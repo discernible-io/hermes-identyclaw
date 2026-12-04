@@ -38,11 +38,26 @@ hermes plugins install /path/to/hermes-identyclaw/packages/auth --enable
 6. **Webhooks** — signed `/hooks/wake` + `/hooks/agent`
 7. **A2A** — platform `identyclaw_a2a`, tools `identyclaw_a2a_*` (no core override)
 
-### A2A policy (authn ≠ authz)
+### A2A policy (authentication ≠ authorization)
 
-- **Authentication:** a valid Passport JWT at ingress proves who the peer is — enough to talk.
-- **Authorization:** `A2A_PEER_TIERS` (`tokenId:stranger|acquaintance|trusted`). Default for unknown Passports is **stranger** (conversation / discovery / read-only). Elevated methods (cancel, push-config, subscribe) require **trusted**.
-- `A2A_TRUSTED_PEERS` is a **deprecated alias** mapping listed ids → `trusted`.
+A valid RODiT Passport JWT at ingress proves who the peer is (timestamp challenge-response, no shared secret). That is enough to talk. It is not a grant to change state.
+
+- **Authentication:** any Passport JWT the sidecar accepts. There is no approved-peer bearer list at the door.
+- **Authorization:** enforced in JSON-RPC dispatch (`allows_method`), not in the prompt. `A2A_PEER_TIERS` is `tokenId:stranger|acquaintance|trusted`. An authenticated peer who is not listed is **stranger**: conversation, discovery, and read-only task gets. Cancel, push-config, and subscribe require **trusted**.
+- `A2A_TRUSTED_PEERS` is no longer a conversation gate. It is a **deprecated alias** that maps listed ids to the trusted tier. Existing config keeps working.
+
+What a holder of a stolen or toy token can do, if the token still validates: converse and read public/discovery surfaces. What they cannot do: state changes, outbound actions, or exec. Those sit behind the capability tiers above. Default-open ingress is not default-everything.
+
+Four surfaces, so they are not one mechanism:
+
+| Surface | Who it is for |
+|---------|----------------|
+| A2A | Peer protocol between Passports (open to holders, tiered on what they may do) |
+| MCP | Public, unauthenticated verify-tool distribution. No RODiT identity is involved |
+| Webhooks | RODiT-signed receive side (`/hooks/*`) |
+| filesign / HOLA | Package-level capabilities any agent gets from this monorepo |
+
+`hermes identyclaw selftest` runs HOLA mint → API verify and, separately, a webhook-gateway probe. `WEBHOOK_GATEWAY_DOWN` does not mean the auth sidecar or A2A mint path is down. A plugin/sidecar API skew is `SIDECAR_VERSION_MISMATCH` (pinned in `packages/auth/sidecar-compat.lock.json`), not a generic 401.
 
 ## Versioning
 

@@ -63,7 +63,8 @@ Prefer tools (`identyclaw_me`, …) or:
 | sign_file | `hermes identyclaw sign_file (--path FILE \| --hash HEX) --addressee ID [--claim TYPE] [--use-sign-hash]` | detached package; default holanonce; **sign local** |
 | witness_hash | `hermes identyclaw witness_hash (--path FILE \| --hash HEX) --addressee ID` | `claim.type=witness` + sign-hash mint + local Ed25519 |
 | verify_file | `hermes identyclaw verify_file (--path FILE \| --hash HEX) --sig PKG [--rpc]` | `@rodit/verify-signature` + optional NEAR `--rpc`; human report |
-| sidecar | `hermes identyclaw sidecar status\|start\|stop` | peer-stack dependency |
+| sidecar | `hermes identyclaw sidecar status\|start\|stop` | socket `/health`, not the pidfile |
+| selftest | `hermes identyclaw selftest` | HOLA mint → verify, plus webhook gateway; names the dead leg |
 
 ## Passport peer stack (opt-in) — Path A
 
@@ -88,10 +89,12 @@ Upgrade from the old overlay:
 
 Then:
 
-- Inbound Passport A2A uses JWTs; identity = `token_id`
+- Inbound Passport A2A uses JWTs; identity = `token_id`. A valid JWT may converse. It may not change state.
+- Default tier for an authenticated peer who is not listed is **stranger** (conversation / discovery / read-only). Cancel, push-config, and subscribe require **trusted** (`A2A_PEER_TIERS`). Enforcement is in tool dispatch, not the prompt.
+- `A2A_TRUSTED_PEERS` is a deprecated alias: listed ids become tier `trusted`. It is not a conversation allowlist.
 - Peers login at `/api/login` + `/api/login/timestamp`
 - Outbound: `identyclaw_a2a_call` with a **name** from `a2a_agents` (omit `auth:`)
-- Set `A2A_TRUSTED_PEERS` to peer Passport `token_id`s (fail-closed)
+- `hermes identyclaw selftest` names which leg failed. A dead webhook gateway is not an A2A or sidecar failure.
 - Signed webhooks: `/hooks/wake`, `/hooks/agent`
 - Tool: `send_rodit_webhook` (never invent signatures)
 - Hermes HMAC `/webhooks/{route}` stays separate

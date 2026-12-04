@@ -21,7 +21,9 @@ export A2A_PEER_TIERS="abc123:trusted,def456:acquaintance"
 export A2A_TRUSTED_PEERS="abc123"
 ```
 
-Outbound unchanged: discovery via api.identyclaw.com; `identyclaw_a2a_call` mints only for peers configured under `a2a_agents`. If Passport `login_server` fails, the tool returns a mint error instead of calling the peer with an empty `Authorization` header (which used to look like peer `401` / `-32050`).
+Outbound unchanged: discovery via api.identyclaw.com; `identyclaw_a2a_call` mints only for peers configured under `a2a_agents`. If Passport `login_server` fails, the tool returns a mint error instead of calling the peer with an empty `Authorization` header (which used to look like peer `401` / `-32050`). A plugin/sidecar pin miss is `SIDECAR_VERSION_MISMATCH` (`POST /v1/login_server`). A dead webhook gateway is not this error — run `hermes identyclaw selftest`.
+
+Tier checks run in JSON-RPC dispatch (`allows_method`). A stranger JWT cannot reach cancel, push-config, or subscribe even if the agent prompt is ignored.
 
 **Co-located peers (same pod / host):** public `:8443` URLs often fail hairpin NAT from inside the container network. Point `a2a_agents` at `http://127.0.0.1:<A2A_PORT>` for those peers; keep the public HTTPS URL on the Agent Card for remote callers.
 

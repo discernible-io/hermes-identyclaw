@@ -1,7 +1,7 @@
 name: identyclaw-a2a
 label: IdentyClaw A2A
 kind: platform
-version: 0.3.1
+version: 0.3.2
 description: >
   Passport A2A for Hermes beside the bundled platforms/a2a plugin (does not
   shadow core). Inbound Passport JWT auth (token_id identity), /api/login +

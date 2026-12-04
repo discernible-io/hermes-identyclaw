@@ -55,10 +55,18 @@ def _resolve_configured_peer(agent: str) -> Optional[dict]:
 class PassportMintError(RuntimeError):
     """Peer Passport JWT could not be minted — do not send unauthenticated RPC."""
 
-    def __init__(self, peer_url: str, detail: str, *, http_status: Optional[int] = None):
+    def __init__(
+        self,
+        peer_url: str,
+        detail: str,
+        *,
+        http_status: Optional[int] = None,
+        code: Optional[str] = None,
+    ):
         self.peer_url = peer_url
         self.detail = detail
         self.http_status = http_status
+        self.code = code or ""
         status = f" (HTTP {http_status})" if http_status else ""
         super().__init__(f"Passport login_server failed for {peer_url}{status}: {detail}")
 
@@ -93,10 +101,14 @@ def _auth_header_passport(peer: dict) -> dict:
         )
         if isinstance(detail, dict):
             detail = detail.get("message") or detail.get("error") or json.dumps(detail)
+        code = result.get("code") if isinstance(result, dict) else None
+        if code != "SIDECAR_VERSION_MISMATCH" and isinstance(detail, str) and "SIDECAR_VERSION_MISMATCH" in detail:
+            code = "SIDECAR_VERSION_MISMATCH"
         raise PassportMintError(
             base,
             str(detail),
             http_status=result.get("_http_status") if isinstance(result, dict) else None,
+            code=str(code) if code else None,
         )
     _peer_jwt_cache[base] = (token, now + _JWT_CACHE_TTL)
     return {"Authorization": f"Bearer {token}"}
@@ -186,10 +198,17 @@ def identyclaw_a2a_call(args: dict, **_: Any) -> str:
     except PassportMintError as e:
         base = (peer.get("url") or "").rstrip("/")
         _peer_jwt_cache.pop(base, None)
+        if e.code == "SIDECAR_VERSION_MISMATCH":
+            return (
+                f"Error: SIDECAR_VERSION_MISMATCH — could not mint a Passport JWT for '{agent}'. "
+                "This plugin calls POST /v1/login_server; the local auth sidecar did not. "
+                "That is a plugin/sidecar pin miss, not a peer 401 and not a dead webhook gateway."
+            )
         return (
             f"Error: could not mint Passport JWT for '{agent}' before calling the peer — {e.detail}. "
-            "Check peer /api/login* (SIDECAR_UNAVAILABLE / 401 means their auth sidecar token is wrong), "
-            "local sidecar health, and that a2a_agents url is reachable from this host "
+            "The local auth sidecar (socket /health on IDENTYCLAW_AUTH_PORT) is separate from the "
+            "webhook gateway. A dead /hooks listener is WEBHOOK_GATEWAY_DOWN and does not mean "
+            "this mint failed. Check `hermes identyclaw selftest`, then peer /api/login* "
             "(co-located peers may need http://127.0.0.1:<A2A_PORT> because public :8443 hairpins fail)."
         )
     except urllib.error.HTTPError as e:
@@ -341,4 +360,5 @@ def register_tools(ctx) -> None:
                 "required": required,
             },
             check_fn=_a2a_tools_available,
+            override=False,
         )

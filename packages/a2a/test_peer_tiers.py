@@ -21,6 +21,7 @@ from security import (  # noqa: E402
     PeerTier,
     _parse_peer_tiers_env,
     clear_session_promotions,
+    fold_trusted_peers_alias,
     promote_peer,
 )
 
@@ -84,6 +85,24 @@ class TierPolicyTests(unittest.TestCase):
         self.assertFalse(ctx.allows_method("x", "tasks/cancel"))
         promote_peer("x", PeerTier.TRUSTED)
         self.assertTrue(ctx.allows_method("x", "tasks/cancel"))
+
+    def test_stranger_cannot_escalate_to_unknown_or_trusted_methods(self):
+        ctx = self._ctx()
+        self.assertFalse(ctx.allows_method("unknown-passport", "tasks/resubscribe"))
+        self.assertFalse(ctx.allows_method("unknown-passport", "tasks/pushNotificationConfig/set"))
+        acq = self._ctx(peer_tiers={"known": PeerTier.ACQUAINTANCE})
+        self.assertTrue(acq.allows_method("known", "tasks/resubscribe"))
+        self.assertFalse(acq.allows_method("known", "tasks/cancel"))
+
+    def test_trusted_peers_alias_does_not_close_conversation(self):
+        tiers = fold_trusted_peers_alias({}, ("peer-a",))
+        self.assertEqual(tiers["peer-a"], PeerTier.TRUSTED)
+        ctx = self._ctx(trusted_peers=("peer-a",), peer_tiers=tiers)
+        self.assertEqual(ctx.peer_tier("someone-else"), PeerTier.STRANGER)
+        self.assertTrue(ctx.is_trusted_peer("someone-else"))
+        self.assertTrue(ctx.allows_method("someone-else", "message/send"))
+        self.assertFalse(ctx.allows_method("someone-else", "tasks/cancel"))
+        self.assertTrue(ctx.allows_method("peer-a", "tasks/cancel"))
 
     def test_allow_all_is_trusted(self):
         ctx = self._ctx(allow_all_users=True)
