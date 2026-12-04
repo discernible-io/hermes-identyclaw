@@ -105,7 +105,6 @@ def _send_task(agent_label: str, peer: dict, message: str, context_id: str) -> t
         rpc_body["params"]["tenant"] = tenant
     security.audit("outbound", agent_label, rpc_body["id"], safe_message)
     protocol.persist_message(ctx, "user", safe_message, rpc_body["id"])
-    protocol.metrics.outbound_total += 1
     resp = _http_post_json(_rpc_url(base_url, card), rpc_body, headers, timeout)
     if "error" in resp:
         raise ValueError(
@@ -118,7 +117,6 @@ def _send_task(agent_label: str, peer: dict, message: str, context_id: str) -> t
         reply_ctx = payload.get("contextId", ctx)
         state = (payload.get("status") or {}).get("state", "")
     protocol.persist_message(reply_ctx, "agent", reply, rpc_body["id"])
-    protocol.metrics.inbound_total += 1
     return reply, reply_ctx, state
 
 

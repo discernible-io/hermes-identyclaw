@@ -144,8 +144,7 @@ class IdentyClawA2ARequestHandler(A2ARequestHandler):
         )
         for failed, http, code, msg in checks:
             if failed():
-                if code == protocol.ERR_RATE_LIMITED:
-                    protocol.metrics.rate_limit_triggers += 1
+                # Do not mutate core protocol.metrics (catalog "no core override").
                 return self._error(http, req_id, code, msg)
         agent = route["agent"]
         if handler_name == "_rpc_message_send":
