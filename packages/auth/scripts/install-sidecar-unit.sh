@@ -73,7 +73,7 @@ NODE_BIN="$(command -v node)"
 cat >"$UNIT_DIR/$UNIT_NAME" <<EOF
 [Unit]
 Description=IdentyClaw Passport auth sidecar (localhost RODiT for Hermes A2A/webhooks)
-Documentation=https://github.com/discernible-io/hermes-identyclaw-auth
+Documentation=https://github.com/discernible-io/hermes-identyclaw/tree/main/packages/auth
 After=network-online.target
 Wants=network-online.target
 
