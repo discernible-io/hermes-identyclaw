@@ -3,8 +3,26 @@ import assert from "node:assert/strict";
 import { createAuthServer } from "../src/server.mjs";
 import {
   buildAudienceRodit,
+  extractLoginPeerRoditIdFromSub,
   resolveInboundAudience,
 } from "../src/lib/rodit.mjs";
+
+describe("extractLoginPeerRoditIdFromSub", () => {
+  it("pulls the peer token_id from the login JWT sub claim", () => {
+    assert.equal(
+      extractLoginPeerRoditIdFromSub(
+        "bc=near.org;sc=genaaaa-identyclaw-com.near;id=abc;id=def;sub=bdshbmlhsdbh"
+      ),
+      "bdshbmlhsdbh"
+    );
+  });
+
+  it("returns empty when sub has no peer suffix", () => {
+    assert.equal(extractLoginPeerRoditIdFromSub("bare-subject"), "");
+    assert.equal(extractLoginPeerRoditIdFromSub(""), "");
+    assert.equal(extractLoginPeerRoditIdFromSub(null), "");
+  });
+});
 
 describe("buildAudienceRodit", () => {
   it("stamps owner_id and subject URL like OpenClaw inbound", () => {

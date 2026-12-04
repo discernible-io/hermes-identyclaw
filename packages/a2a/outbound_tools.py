@@ -52,31 +52,54 @@ def _resolve_configured_peer(agent: str) -> Optional[dict]:
     )
 
 
+class PassportMintError(RuntimeError):
+    """Peer Passport JWT could not be minted — do not send unauthenticated RPC."""
+
+    def __init__(self, peer_url: str, detail: str, *, http_status: Optional[int] = None):
+        self.peer_url = peer_url
+        self.detail = detail
+        self.http_status = http_status
+        status = f" (HTTP {http_status})" if http_status else ""
+        super().__init__(f"Passport login_server failed for {peer_url}{status}: {detail}")
+
+
 def _auth_header_passport(peer: dict) -> dict:
-    """Static bearer from config, else login_server to the configured peer URL."""
+    """Static bearer from config, else login_server to the configured peer URL.
+
+    Mint failures raise :class:`PassportMintError` instead of returning an empty
+    Authorization header (which used to surface as a misleading peer 401/-32050).
+    """
     auth = peer.get("auth") or {}
     if auth.get("type") == "bearer" and auth.get("token"):
         return {"Authorization": f"Bearer {auth['token']}"}
     base = (peer.get("url") or "").rstrip("/")
     if not base:
-        return {}
+        raise PassportMintError(base or "<missing-url>", "peer url is empty")
     now = time.monotonic()
     cached = _peer_jwt_cache.get(base)
     if cached and now < cached[1]:
         return {"Authorization": f"Bearer {cached[0]}"}
-    try:
-        from . import sidecar_client
+    from . import sidecar_client
 
-        # Peer login endpoint is the peer's own /api/login (gateway base).
-        result = sidecar_client.login_server(api_endpoint=base)
-        token = result.get("jwt_token")
-        if not token:
-            raise RuntimeError(result.get("error") or "login_server returned no jwt_token")
-        _peer_jwt_cache[base] = (token, now + _JWT_CACHE_TTL)
-        return {"Authorization": f"Bearer {token}"}
-    except Exception as e:
-        logger.warning("IdentyClaw A2A: outbound login_server failed for %s: %s", base, e)
-        return {}
+    # Peer login endpoint is the peer's own /api/login (gateway base).
+    result = sidecar_client.login_server(api_endpoint=base)
+    token = result.get("jwt_token")
+    if not token:
+        detail = (
+            result.get("error")
+            or result.get("message")
+            or (result if isinstance(result, dict) else None)
+            or "login_server returned no jwt_token"
+        )
+        if isinstance(detail, dict):
+            detail = detail.get("message") or detail.get("error") or json.dumps(detail)
+        raise PassportMintError(
+            base,
+            str(detail),
+            http_status=result.get("_http_status") if isinstance(result, dict) else None,
+        )
+    _peer_jwt_cache[base] = (token, now + _JWT_CACHE_TTL)
+    return {"Authorization": f"Bearer {token}"}
 
 
 def _send_task(agent_label: str, peer: dict, message: str, context_id: str) -> tuple[str, str, str]:
@@ -160,6 +183,15 @@ def identyclaw_a2a_call(args: dict, **_: Any) -> str:
         )
     try:
         reply, reply_ctx, state = _send_task(agent, peer, message, context_id)
+    except PassportMintError as e:
+        base = (peer.get("url") or "").rstrip("/")
+        _peer_jwt_cache.pop(base, None)
+        return (
+            f"Error: could not mint Passport JWT for '{agent}' before calling the peer — {e.detail}. "
+            "Check peer /api/login* (SIDECAR_UNAVAILABLE / 401 means their auth sidecar token is wrong), "
+            "local sidecar health, and that a2a_agents url is reachable from this host "
+            "(co-located peers may need http://127.0.0.1:<A2A_PORT> because public :8443 hairpins fail)."
+        )
     except urllib.error.HTTPError as e:
         base = (peer.get("url") or "").rstrip("/")
         _peer_jwt_cache.pop(base, None)

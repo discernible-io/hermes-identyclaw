@@ -35,6 +35,7 @@ export {
 } from "./file-sign.mjs";
 export { canonicalize, parseCanonicalJson } from "./jcs.mjs";
 export {
+  extractLoginPeerRoditIdFromSub,
   validateInboundJwt,
   loginServerToPeer,
   getServerClient,

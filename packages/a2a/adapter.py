@@ -50,6 +50,24 @@ class IdentyClawA2ARequestHandler(A2ARequestHandler):
             payload = sidecar_client.proxy_login_timestamp()
             self._json(200, payload)
         except Exception as e:
+            # urllib HTTPError 401 from a mismatched IDENTYCLAW_SIDECAR_TOKEN used to
+            # look like a generic 502 SIDECAR_UNAVAILABLE — surface auth distinctly.
+            import urllib.error
+
+            if isinstance(e, urllib.error.HTTPError) and e.code in {401, 403}:
+                logger.warning("IdentyClaw A2A: login timestamp sidecar auth failed: %s", e)
+                return self._json(
+                    e.code,
+                    {
+                        "error": {
+                            "code": "SIDECAR_UNAUTHORIZED",
+                            "message": (
+                                "auth sidecar rejected the gateway bearer "
+                                "(IDENTYCLAW_SIDECAR_TOKEN mismatch)"
+                            ),
+                        }
+                    },
+                )
             logger.warning("IdentyClaw A2A: login timestamp proxy failed: %s", e)
             self._json(502, {"error": {"code": "SIDECAR_UNAVAILABLE", "message": str(e)}})
 
@@ -67,6 +85,22 @@ class IdentyClawA2ARequestHandler(A2ARequestHandler):
             status, payload = sidecar_client.proxy_login(body)
             self._json(status, payload)
         except Exception as e:
+            import urllib.error
+
+            if isinstance(e, urllib.error.HTTPError) and e.code in {401, 403}:
+                logger.warning("IdentyClaw A2A: login proxy sidecar auth failed: %s", e)
+                return self._json(
+                    e.code,
+                    {
+                        "error": {
+                            "code": "SIDECAR_UNAUTHORIZED",
+                            "message": (
+                                "auth sidecar rejected the gateway bearer "
+                                "(IDENTYCLAW_SIDECAR_TOKEN mismatch)"
+                            ),
+                        }
+                    },
+                )
             logger.warning("IdentyClaw A2A: login proxy failed: %s", e)
             self._json(502, {"error": {"code": "SIDECAR_UNAVAILABLE", "message": str(e)}})
 

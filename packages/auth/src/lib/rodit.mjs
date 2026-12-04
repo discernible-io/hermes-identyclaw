@@ -154,6 +154,20 @@ export async function resolveInboundAudience({ audience, issuer, credentialsPath
   return { audience: aud, issuer: iss };
 }
 
+/**
+ * Peer Passport token_id from login JWT ``sub`` (`…;sub={peerTokenId}`).
+ * Matches `@rodit/rodit-auth-be` `extractLoginPeerRoditIdFromSub`.
+ *
+ * Do **not** use JWT ``rodit_id`` for identity — that claim is the *receiving*
+ * server's passport (audience), so every peer would authenticate as ourselves.
+ */
+export function extractLoginPeerRoditIdFromSub(sub) {
+  if (!sub || typeof sub !== "string") return "";
+  const parts = sub.split(";sub=");
+  if (parts.length < 2) return "";
+  return String(parts[parts.length - 1] || "").trim();
+}
+
 export async function validateInboundJwt(token, { audience, issuer, logLevel } = {}) {
   if (!token) return { valid: false, reason: "missing_token" };
   const { audience: aud, issuer: iss } = await resolveInboundAudience({
@@ -173,10 +187,11 @@ export async function validateInboundJwt(token, { audience, issuer, logLevel } =
     if (result?.valid && result.payload) {
       const payload = result.payload;
       const peer = result.peer_rodit || {};
+      // Caller identity is in sub / explicit token_id — never payload.rodit_id
+      // (server passport) or peer_rodit.token_id from the audience stub.
       const tokenId =
-        payload.token_id ||
-        payload.rodit_id ||
-        peer.token_id ||
+        extractLoginPeerRoditIdFromSub(payload.sub) ||
+        (payload.token_id ? String(payload.token_id).trim() : "") ||
         null;
       return {
         valid: true,
