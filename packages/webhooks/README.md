@@ -37,7 +37,8 @@ Confirm with `hermes plugins list --plain --no-bundled`. Restart the gateway if 
 ### Scripted / non-interactive
 
 ```bash
-hermes plugins install discernible-io/hermes-identyclaw-webhook --enable
+hermes plugins install identyclaw-webhooks --enable
+# or: discernible-io/hermes-identyclaw#packages/webhooks
 # or: --no-enable  then  hermes plugins enable identyclaw-webhooks
 ```
 

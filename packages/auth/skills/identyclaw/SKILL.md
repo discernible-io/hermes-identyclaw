@@ -75,9 +75,9 @@ Prefer tools (`identyclaw_me`, …) or:
 hermes identyclaw sidecar start          # 127.0.0.1:9910
 curl -fsS http://127.0.0.1:9910/health
 
-hermes plugins install discernible-io/hermes-identyclaw-a2a --enable
+hermes plugins install identyclaw-a2a --enable
 hermes tools enable identyclaw_a2a --platform cli
-hermes plugins install discernible-io/hermes-identyclaw-webhook --enable
+hermes plugins install identyclaw-webhooks --enable
 ```
 
 Or run the full playbook:  
@@ -111,7 +111,7 @@ Then:
 ## Enrollment (once)
 
 ```bash
-hermes plugins install discernible-io/hermes-identyclaw-auth
+hermes plugins install identyclaw-auth
 hermes identyclaw install-deps
 # Human: https://purchase.identyclaw.com — paste ONLY the printed account_id
 # (ignore other *.json under near-credentials/; leftovers from prior installs)

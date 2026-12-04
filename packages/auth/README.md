@@ -53,10 +53,10 @@ hermes identyclaw sidecar start                               # 127.0.0.1:9910
 
 curl -fsS http://127.0.0.1:9910/health
 
-hermes plugins install discernible-io/hermes-identyclaw-a2a --enable
+hermes plugins install identyclaw-a2a --enable
 # Do NOT grant tools.override; do NOT disable platforms/a2a
 hermes tools enable identyclaw_a2a --platform cli             # + other platforms as needed
-hermes plugins install discernible-io/hermes-identyclaw-webhook --enable
+hermes plugins install identyclaw-webhooks --enable
 ```
 
 Configure Passport peers **without** a static bearer (mint via sidecar
@@ -89,7 +89,7 @@ default true), or the systemd user unit via `scripts/install-sidecar-unit.sh`.
 
 ```bash
 export HERMES_HOME="${HERMES_HOME:-$HOME/.hermes}"
-hermes plugins install discernible-io/hermes-identyclaw-auth --enable
+hermes plugins install identyclaw-auth --enable
 bash "$HERMES_HOME/plugins/identyclaw-auth/scripts/install-stock-hermes.sh" \
   --a2a-public-url "https://YOUR.PUBLIC.HOST"
 ```

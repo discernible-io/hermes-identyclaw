@@ -54,12 +54,12 @@ log "Path A migration for HERMES_HOME=$HERMES_HOME"
 
 if [[ "$SKIP_PLUGIN_INSTALL" -eq 0 ]]; then
   log "Ensure identyclaw-auth + sidecar, then Path A A2A plugin"
-  run "hermes plugins enable identyclaw-auth 2>/dev/null || hermes plugins install discernible-io/hermes-identyclaw-auth --enable"
+  run "hermes plugins enable identyclaw-auth 2>/dev/null || hermes plugins install identyclaw-auth --enable 2>/dev/null || hermes plugins install discernible-io/hermes-identyclaw#packages/auth --enable"
   run "hermes identyclaw sidecar ensure 2>/dev/null || hermes identyclaw sidecar start 2>/dev/null || true"
   if [[ -d "$HERMES_HOME/plugins/identyclaw-a2a" ]]; then
-    run "hermes plugins install discernible-io/hermes-identyclaw-a2a --enable --force"
+    run "hermes plugins install identyclaw-a2a --enable --force 2>/dev/null || hermes plugins install discernible-io/hermes-identyclaw#packages/a2a --enable --force"
   else
-    run "hermes plugins install discernible-io/hermes-identyclaw-a2a --enable"
+    run "hermes plugins install identyclaw-a2a --enable 2>/dev/null || hermes plugins install discernible-io/hermes-identyclaw#packages/a2a --enable"
   fi
   run "hermes plugins enable identyclaw-a2a 2>/dev/null || true"
 fi

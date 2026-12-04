@@ -6,7 +6,8 @@
 #
 # Usage:
 #   export HERMES_HOME="${HERMES_HOME:-$HOME/.hermes}"
-#   hermes plugins install discernible-io/hermes-identyclaw-auth --enable
+#   hermes plugins install identyclaw-auth --enable
+#   # or: discernible-io/hermes-identyclaw#packages/auth
 #   bash "$HERMES_HOME/plugins/identyclaw-auth/scripts/install-stock-hermes.sh"
 #
 # Flags:
@@ -93,12 +94,15 @@ fi
 mkdir -p "$HERMES_HOME"/{bin,plugins,skills,secrets}
 
 # --- 1) Auth plugin ----------------------------------------------------------
-log "Install hermes-identyclaw-auth (Hermes plugin)"
+log "Install identyclaw-auth (monorepo packages/auth)"
+install_auth() {
+  hermes plugins install identyclaw-auth --enable "$@" 2>/dev/null \
+    || hermes plugins install discernible-io/hermes-identyclaw#packages/auth --enable "$@"
+}
 if [[ -d "$HERMES_HOME/plugins/identyclaw-auth" ]]; then
-  hermes plugins install discernible-io/hermes-identyclaw-auth --enable --force 2>/dev/null \
-    || hermes plugins enable identyclaw-auth 2>/dev/null || true
+  install_auth --force 2>/dev/null || hermes plugins enable identyclaw-auth 2>/dev/null || true
 else
-  hermes plugins install discernible-io/hermes-identyclaw-auth --enable
+  install_auth
 fi
 
 AUTH_ROOT="$(resolve_auth_root)" || die "Could not locate identyclaw-auth plugin tree"
@@ -203,10 +207,14 @@ fi
 # and identyclaw_a2a_* tools beside bundled platforms/a2a — do NOT disable core
 # A2A and do NOT grant tools.override (that was the pre-0.2.0 overlay).
 log "Install IdentyClaw Passport A2A (Path A — beside core)"
+install_a2a() {
+  hermes plugins install identyclaw-a2a --enable "$@" 2>/dev/null \
+    || hermes plugins install discernible-io/hermes-identyclaw#packages/a2a --enable "$@"
+}
 if [[ -d "$HERMES_HOME/plugins/identyclaw-a2a" ]]; then
-  hermes plugins install discernible-io/hermes-identyclaw-a2a --enable --force
+  install_a2a --force
 else
-  hermes plugins install discernible-io/hermes-identyclaw-a2a --enable
+  install_a2a
 fi
 hermes plugins enable identyclaw-a2a 2>/dev/null || true
 # Clear stale overlay knobs + enable identyclaw_a2a_* tools (idempotent).
@@ -219,11 +227,15 @@ else
 fi
 
 # --- 5) Webhooks platform plugin --------------------------------------------
-log "Install IdentyClaw webhooks (hermes plugins install owner/repo)"
+log "Install IdentyClaw webhooks (monorepo packages/webhooks)"
+install_webhooks() {
+  hermes plugins install identyclaw-webhooks --enable "$@" 2>/dev/null \
+    || hermes plugins install discernible-io/hermes-identyclaw#packages/webhooks --enable "$@"
+}
 if [[ -d "$HERMES_HOME/plugins/identyclaw-webhooks" ]]; then
-  hermes plugins install discernible-io/hermes-identyclaw-webhook --enable --force
+  install_webhooks --force
 else
-  hermes plugins install discernible-io/hermes-identyclaw-webhook --enable
+  install_webhooks
 fi
 hermes plugins enable identyclaw-webhooks 2>/dev/null || true
 

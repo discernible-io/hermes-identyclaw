@@ -48,6 +48,18 @@ hermes plugins install /path/to/hermes-identyclaw/packages/auth --enable
 
 Each package has its own `plugin.yaml` version. Catalog pins the monorepo **git SHA** plus `subdir`.
 
+## Deprecated standalone repos
+
+These repositories are **archived** — use this monorepo (or the catalog names above):
+
+| Old repo | Replacement |
+|----------|-------------|
+| [`hermes-identyclaw-auth`](https://github.com/discernible-io/hermes-identyclaw-auth) | `packages/auth` / `identyclaw-auth` |
+| [`hermes-identyclaw-webhook`](https://github.com/discernible-io/hermes-identyclaw-webhook) | `packages/webhooks` / `identyclaw-webhooks` |
+| [`hermes-identyclaw-a2a`](https://github.com/discernible-io/hermes-identyclaw-a2a) | `packages/a2a` / `identyclaw-a2a` |
+
+Do not pin new installs at the standalone URLs. Historical SHA pins remain readable only.
+
 ## License
 
 Apache-2.0 (see per-package `LICENSE`). `@rodit/*` Node dependencies retain their upstream licenses.

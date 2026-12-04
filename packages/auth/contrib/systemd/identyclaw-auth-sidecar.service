@@ -1,6 +1,6 @@
 [Unit]
 Description=IdentyClaw auth sidecar for Hermes (RODiT on localhost)
-Documentation=https://github.com/discernible-io/hermes-identyclaw-auth
+Documentation=https://github.com/discernible-io/hermes-identyclaw/tree/main/packages/auth
 After=network-online.target
 Wants=network-online.target
 
