@@ -1,4 +1,9 @@
-"""Shared sidecar HTTP helpers (mirrors a2a package client)."""
+"""HTTP client for the IdentyClaw auth sidecar (localhost only).
+
+Canonical copy for the monorepo. Catalog installs sparse-checkout a single
+``packages/<name>`` subdir, so platform packages vendor this file via
+``scripts/sync-common.sh`` (do not import across package roots at runtime).
+"""
 
 from __future__ import annotations
 
@@ -59,6 +64,27 @@ def _headers(*, auth: bool = False) -> dict[str, str]:
     return headers
 
 
+def _post(path: str, body: dict, timeout: float = 60.0) -> dict:
+    data = json.dumps(body).encode("utf-8")
+    req = urllib.request.Request(
+        sidecar_base().rstrip("/") + path,
+        data=data,
+        headers=_headers(auth=True),
+        method="POST",
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as resp:  # noqa: S310 — localhost sidecar
+            return json.loads(resp.read().decode("utf-8"))
+    except urllib.error.HTTPError as e:
+        try:
+            payload = json.loads(e.read().decode("utf-8"))
+        except Exception:
+            payload = {"ok": False, "error": str(e), "status": e.code}
+        payload.setdefault("ok", False)
+        payload["_http_status"] = e.code
+        return payload
+
+
 def _get(path: str, timeout: float = 10.0, *, auth: bool = False) -> dict:
     req = urllib.request.Request(
         sidecar_base().rstrip("/") + path,
@@ -76,24 +102,31 @@ def health() -> bool:
         return False
 
 
-def _post(path: str, body: dict, timeout: float = 60.0) -> dict:
-    data = json.dumps(body).encode("utf-8")
-    req = urllib.request.Request(
-        sidecar_base().rstrip("/") + path,
-        data=data,
-        headers=_headers(auth=True),
-        method="POST",
-    )
-    try:
-        with urllib.request.urlopen(req, timeout=timeout) as resp:  # noqa: S310
-            return json.loads(resp.read().decode("utf-8"))
-    except urllib.error.HTTPError as e:
-        try:
-            payload = json.loads(e.read().decode("utf-8"))
-        except Exception:
-            payload = {"ok": False, "error": str(e), "status": e.code}
-        payload.setdefault("ok", False)
-        return payload
+def own_passport() -> dict[str, Any]:
+    """Passport fields from RoditClient.getConfigOwnRodit() via the sidecar."""
+    return _get("/v1/own_passport", timeout=30.0, auth=True)
+
+
+def validate_jwt(
+    token: str,
+    *,
+    audience: Optional[str] = None,
+    issuer: Optional[str] = None,
+) -> dict[str, Any]:
+    """Validate a peer JWT. Audience/issuer default to own passport on the sidecar."""
+    body: dict[str, Any] = {"token": token}
+    if audience:
+        body["audience"] = audience
+    if issuer:
+        body["issuer"] = issuer
+    return _post("/v1/validate_jwt", body)
+
+
+def login_server(api_endpoint: Optional[str] = None) -> dict[str, Any]:
+    body: dict[str, Any] = {}
+    if api_endpoint:
+        body["apiEndpoint"] = api_endpoint
+    return _post("/v1/login_server", body, timeout=120.0)
 
 
 def authenticate_webhook(
@@ -134,3 +167,27 @@ def send_webhook(
     if data:
         body["data"] = data
     return _post("/v1/send_webhook", body, timeout=120.0)
+
+
+def proxy_login_timestamp() -> dict[str, Any]:
+    return _get("/api/login/timestamp", auth=True)
+
+
+def proxy_login(body: dict) -> tuple[int, dict]:
+    """POST /api/login on the sidecar; returns (http_status, payload)."""
+    data = json.dumps(body).encode("utf-8")
+    req = urllib.request.Request(
+        sidecar_base().rstrip("/") + "/api/login",
+        data=data,
+        headers=_headers(auth=True),
+        method="POST",
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=120.0) as resp:  # noqa: S310
+            return resp.status, json.loads(resp.read().decode("utf-8"))
+    except urllib.error.HTTPError as e:
+        try:
+            payload = json.loads(e.read().decode("utf-8"))
+        except Exception:
+            payload = {"error": str(e)}
+        return e.code, payload

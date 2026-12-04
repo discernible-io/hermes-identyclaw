@@ -1,0 +1,95 @@
+"""Unit tests for authn-open / authz-tiered peer policy (no live sidecar)."""
+
+from __future__ import annotations
+
+import sys
+import types
+import unittest
+from pathlib import Path
+
+# Stub Hermes gateway seam before importing security.py
+_shared = types.ModuleType("gateway.platforms._shared")
+_shared.profile_scoped = lambda: False  # type: ignore[attr-defined]
+sys.modules.setdefault("gateway", types.ModuleType("gateway"))
+sys.modules.setdefault("gateway.platforms", types.ModuleType("gateway.platforms"))
+sys.modules["gateway.platforms._shared"] = _shared
+
+# packages/a2a on path
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+from security import (  # noqa: E402
+    PeerTier,
+    _parse_peer_tiers_env,
+    clear_session_promotions,
+    promote_peer,
+)
+
+
+class ParsePeerTiersTests(unittest.TestCase):
+    def test_colon_and_equals(self):
+        parsed = _parse_peer_tiers_env(
+            "aaa:trusted, bbb=acquaintance, ccc:stranger, bogus, ddd:nope"
+        )
+        self.assertEqual(parsed["aaa"], PeerTier.TRUSTED)
+        self.assertEqual(parsed["bbb"], PeerTier.ACQUAINTANCE)
+        self.assertEqual(parsed["ccc"], PeerTier.STRANGER)
+        self.assertNotIn("bogus", parsed)
+        self.assertNotIn("ddd", parsed)
+
+
+class TierPolicyTests(unittest.TestCase):
+    def setUp(self):
+        clear_session_promotions()
+
+    def tearDown(self):
+        clear_session_promotions()
+
+    def _ctx(self, **kwargs):
+        from security import PassportA2ASecurityContext
+
+        return PassportA2ASecurityContext(
+            jwt_audience=kwargs.get("aud", "owner"),
+            jwt_issuer=kwargs.get("iss", "https://example"),
+            bearer_token="",
+            peer_tokens=(),
+            trusted_peers=frozenset(kwargs.get("trusted_peers", ())),
+            peer_tiers=dict(kwargs.get("peer_tiers", {})),
+            allow_all_users=kwargs.get("allow_all_users", False),
+            requested_host="0.0.0.0",
+            push_secret="",
+        )
+
+    def test_authn_open_conversation(self):
+        ctx = self._ctx()
+        self.assertTrue(ctx.is_trusted_peer("unknown-passport"))
+        self.assertEqual(ctx.peer_tier("unknown-passport"), PeerTier.STRANGER)
+        self.assertTrue(ctx.allows_method("unknown-passport", "message/send"))
+        self.assertTrue(ctx.allows_method("unknown-passport", "SendMessage"))
+        self.assertFalse(ctx.allows_method("unknown-passport", "tasks/cancel"))
+
+    def test_trusted_peers_alias(self):
+        ctx = self._ctx(
+            trusted_peers=("peer-a",),
+            peer_tiers={"peer-a": PeerTier.TRUSTED},
+        )
+        self.assertEqual(ctx.peer_tier("peer-a"), PeerTier.TRUSTED)
+        self.assertTrue(ctx.allows_method("peer-a", "CancelTask"))
+
+    def test_session_promotion(self):
+        ctx = self._ctx()
+        self.assertFalse(ctx.allows_method("x", "tasks/cancel"))
+        promote_peer("x", PeerTier.ACQUAINTANCE)
+        self.assertEqual(ctx.peer_tier("x"), PeerTier.ACQUAINTANCE)
+        # cancel still trusted-only
+        self.assertFalse(ctx.allows_method("x", "tasks/cancel"))
+        promote_peer("x", PeerTier.TRUSTED)
+        self.assertTrue(ctx.allows_method("x", "tasks/cancel"))
+
+    def test_allow_all_is_trusted(self):
+        ctx = self._ctx(allow_all_users=True)
+        self.assertEqual(ctx.peer_tier("anyone"), PeerTier.TRUSTED)
+        self.assertTrue(ctx.allows_method("anyone", "tasks/cancel"))
+
+
+if __name__ == "__main__":
+    unittest.main()

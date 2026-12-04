@@ -64,7 +64,7 @@ def interactive_setup() -> None:
     print_info(
         "Registers platform 'identyclaw_a2a' beside bundled A2A (no tool override). "
         "Enable identyclaw-auth and start the sidecar before this platform. "
-        "Configure peers under a2a_agents; set A2A_TRUSTED_PEERS (fail-closed)."
+        "Configure peers under a2a_agents; optional A2A_PEER_TIERS (authn-open / authz-tiered)."
     )
     if not _auth_sidecar_ok():
         print_info(
@@ -75,7 +75,8 @@ def interactive_setup() -> None:
         ("A2A_PUBLIC_URL", "Public HTTPS base URL (Agent Card)"),
         ("A2A_PORT", "A2A listen port (default 9900)"),
         ("A2A_HOST", "Bind host (e.g. 0.0.0.0 behind nginx)"),
-        ("A2A_TRUSTED_PEERS", "Comma-separated trusted peer identities (required unless A2A_ALLOW_ALL_USERS)"),
+        ("A2A_PEER_TIERS", "tokenId:tier map (stranger|acquaintance|trusted)"),
+        ("A2A_TRUSTED_PEERS", "(deprecated) identities → trusted tier"),
     ):
         cur = get_env_value(env) or ""
         value = prompt(label, default=cur)
@@ -92,7 +93,7 @@ def register(ctx) -> None:
         logger.warning(
             "IdentyClaw A2A: plugin identyclaw-auth is not enabled — "
             "install/enable it before peer A2A will work "
-            "(hermes plugins install discernible-io/hermes-identyclaw-auth)"
+            "(hermes plugins install discernible-io/hermes-identyclaw#packages/auth)"
         )
     try:
         from .outbound_tools import register_tools

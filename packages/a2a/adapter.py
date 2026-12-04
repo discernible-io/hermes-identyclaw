@@ -9,7 +9,15 @@ from http.server import ThreadingHTTPServer
 from typing import Optional
 
 from gateway.config import Platform
-from plugins.platforms.a2a.adapter import A2AAdapter, A2ARequestHandler, _daemon_thread
+from plugins.platforms.a2a import protocol
+from plugins.platforms.a2a.adapter import (
+    A2AAdapter,
+    A2ARequestHandler,
+    _MAX_BODY,
+    _METHODS,
+    _daemon_thread,
+)
+from plugins.platforms.a2a import security as core_security
 
 from .security import PassportA2ASecurityContext
 
@@ -19,7 +27,7 @@ _PLATFORM_NAME = "identyclaw_a2a"
 
 
 class IdentyClawA2ARequestHandler(A2ARequestHandler):
-    """Extends bundled handler with RODiT login routes (proxied to auth sidecar)."""
+    """Extends bundled handler with RODiT login routes + tiered authz."""
 
     def do_GET(self):  # noqa: N802
         route = self.adapter._route_for_path(self.path)
@@ -33,7 +41,7 @@ class IdentyClawA2ARequestHandler(A2ARequestHandler):
         subpath = route["subpath"].rstrip("/") or "/"
         if subpath == "/api/login":
             return self._proxy_login()
-        return super().do_POST()
+        return self._dispatch_jsonrpc()
 
     def _proxy_login_timestamp(self) -> None:
         try:
@@ -62,6 +70,98 @@ class IdentyClawA2ARequestHandler(A2ARequestHandler):
             logger.warning("IdentyClaw A2A: login proxy failed: %s", e)
             self._json(502, {"error": {"code": "SIDECAR_UNAVAILABLE", "message": str(e)}})
 
+    def _dispatch_jsonrpc(self) -> None:
+        """Parent A2A JSON-RPC dispatch with authn-open + authz-tiered method gate."""
+        adapter = self.adapter
+        identity = adapter._security_context.authenticate(
+            self.headers.get("Authorization"), self._client_ip()
+        )
+        if identity is None:
+            return self._error(401, None, protocol.ERR_UNAUTHORIZED, "unauthorized")
+        if adapter._security_context.localhost_only() and (
+            refusal := core_security.browser_post_refusal(self.headers)
+        ):
+            return self._error(403, None, protocol.ERR_UNAUTHORIZED, refusal)
+        try:
+            length = int(self.headers.get("Content-Length", 0))
+            if length > _MAX_BODY:
+                return self._error(413, None, protocol.ERR_PARSE, "payload too large")
+            req = json.loads((self.rfile.read(length) if length else b"{}").decode("utf-8"))
+        except Exception:
+            return self._error(400, None, protocol.ERR_PARSE, "parse error")
+        if not isinstance(req, dict):
+            return self._error(
+                400, None, protocol.ERR_INVALID_PARAMS, "JSON-RPC request must be an object"
+            )
+        req_id, method = req.get("id"), str(req.get("method", ""))
+        params = req["params"] if req.get("params") is not None else {}
+        version = (self.headers.get("A2A-Version") or "").strip()
+        route = (
+            adapter._route_for_request(self.path, params) if isinstance(params, dict) else {}
+        )
+        handler_name, is_v1 = _METHODS.get(method, ("", False))
+        sec = adapter._security_context
+
+        def _tier_blocked() -> bool:
+            if not isinstance(sec, PassportA2ASecurityContext):
+                return not sec.is_trusted_peer(identity)
+            if not sec.is_trusted_peer(identity):
+                return True
+            return not sec.allows_method(identity, method)
+
+        checks = (
+            (
+                lambda: not isinstance(params, dict),
+                200,
+                protocol.ERR_INVALID_PARAMS,
+                "params must be an object",
+            ),
+            (
+                lambda: version and version not in {"1.0", "1.0.0"},
+                200,
+                protocol.ERR_INVALID_PARAMS,
+                f"unsupported A2A-Version: {version}",
+            ),
+            (lambda: route.get("error"), 400, protocol.ERR_INVALID_PARAMS, route.get("error")),
+            (
+                lambda: not adapter._rate_limiter.allow(identity),
+                429,
+                protocol.ERR_RATE_LIMITED,
+                "rate limit exceeded",
+            ),
+            (
+                _tier_blocked,
+                403,
+                protocol.ERR_UNTRUSTED_PEER,
+                f"peer '{identity}' not authorized for method {method!r}",
+            ),
+            (
+                lambda: not handler_name,
+                200,
+                protocol.ERR_METHOD_NOT_FOUND,
+                f"method not found: {method}",
+            ),
+        )
+        for failed, http, code, msg in checks:
+            if failed():
+                if code == protocol.ERR_RATE_LIMITED:
+                    protocol.metrics.rate_limit_triggers += 1
+                return self._error(http, req_id, code, msg)
+        agent = route["agent"]
+        if handler_name == "_rpc_message_send":
+            self._json(
+                200,
+                adapter._rpc_message_send(
+                    req_id, params, identity, agent=agent, v1_response=is_v1
+                ),
+            )
+        elif handler_name == "_rpc_message_stream":
+            adapter._rpc_message_stream(self, req_id, params, identity, agent=agent)
+        elif handler_name == "_rpc_tasks_subscribe":
+            adapter._rpc_tasks_subscribe(self, req_id, params, agent=agent)
+        else:
+            self._json(200, getattr(adapter, handler_name)(req_id, params, agent=agent))
+
 
 class IdentyClawA2AAdapter(A2AAdapter):
     """Passport JWT A2A listener — registered as identyclaw_a2a, not core a2a."""
@@ -72,16 +172,13 @@ class IdentyClawA2AAdapter(A2AAdapter):
         self.platform = Platform(_PLATFORM_NAME)
         self._security_context = PassportA2ASecurityContext.capture()
         self.host = self._security_context.resolve_bind_host()
-        if (
-            not self._security_context.allow_all_users
-            and not self._security_context.trusted_peers
-            and self.host not in {"127.0.0.1", "localhost", "::1"}
-        ):
-            logger.error(
-                "IdentyClaw A2A: exposed on non-loopback bind %s with no "
-                "A2A_TRUSTED_PEERS; every dispatch will be refused (403). "
-                "Set A2A_TRUSTED_PEERS, or A2A_ALLOW_ALL_USERS=true for a trusted network.",
-                self.host,
+        if isinstance(self._security_context, PassportA2ASecurityContext):
+            logger.info(
+                "IdentyClaw A2A: authn-open / authz-tiered "
+                "(A2A_PEER_TIERS; A2A_TRUSTED_PEERS deprecated→trusted). "
+                "Configured tier map size=%s allow_all=%s",
+                len(self._security_context.peer_tiers),
+                self._security_context.allow_all_users,
             )
 
     def _build_card(self, public_url: Optional[str] = None, agent: Optional[dict] = None) -> dict:
@@ -94,6 +191,7 @@ class IdentyClawA2AAdapter(A2AAdapter):
             ident["audience"] = sec.jwt_audience
             if sec.jwt_issuer:
                 ident["issuer"] = sec.jwt_issuer
+            ident["authz"] = "peer-tiers"
             ident["login"] = {
                 "timestamp": "/api/login/timestamp",
                 "login": "/api/login",

@@ -74,7 +74,7 @@ def register(ctx) -> None:
         logger.warning(
             "IdentyClaw webhooks: plugin identyclaw-auth is not enabled — "
             "install/enable it before signed /hooks/* will work "
-            "(hermes plugins install discernible-io/hermes-identyclaw-auth)"
+            "(hermes plugins install discernible-io/hermes-identyclaw#packages/auth)"
         )
     try:
         from .outbound_tools import register_tools

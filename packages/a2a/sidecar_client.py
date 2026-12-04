@@ -1,4 +1,9 @@
-"""HTTP client for the IdentyClaw auth sidecar (localhost only)."""
+"""HTTP client for the IdentyClaw auth sidecar (localhost only).
+
+Canonical copy for the monorepo. Catalog installs sparse-checkout a single
+``packages/<name>`` subdir, so platform packages vendor this file via
+``scripts/sync-common.sh`` (do not import across package roots at runtime).
+"""
 
 from __future__ import annotations
 

@@ -1,16 +1,73 @@
-"""Passport JWT security context — identity is token_id via auth sidecar."""
+"""Passport JWT security — authn-open ingress, authz-tiered elevated actions."""
 
 from __future__ import annotations
 
 import hmac
 import logging
 import os
+import threading
 from dataclasses import dataclass
+from enum import Enum
 from typing import Optional
 
 from gateway.platforms._shared import profile_scoped as _profile_scoped
 
 logger = logging.getLogger(__name__)
+
+# Inbound JSON-RPC methods strangers may use (conversation + read-only).
+_STRANGER_METHODS = frozenset(
+    {
+        "message/send",
+        "message/stream",
+        "SendMessage",
+        "SendStreamingMessage",
+        "tasks/get",
+        "tasks/list",
+        "GetTask",
+        "ListTasks",
+        "agent/getAuthenticatedExtendedCard",
+        "GetAuthenticatedExtendedCard",
+    }
+)
+
+# Acquaintance may also request list/history-style reads already covered above;
+# cancel / push-config stay trusted-only.
+_TRUSTED_ONLY_METHODS = frozenset(
+    {
+        "tasks/cancel",
+        "CancelTask",
+        "tasks/subscribe",
+        "SubscribeToTask",
+        "tasks/pushNotificationConfig/create",
+        "tasks/pushNotificationConfig/set",
+        "tasks/pushNotification/set",
+        "tasks/pushNotificationConfig/get",
+        "tasks/pushNotificationConfig/list",
+        "tasks/pushNotificationConfig/delete",
+        "CreateTaskPushNotificationConfig",
+        "SetTaskPushNotificationConfig",
+        "GetTaskPushNotificationConfig",
+        "ListTaskPushNotificationConfigs",
+        "DeleteTaskPushNotificationConfig",
+    }
+)
+
+
+class PeerTier(str, Enum):
+    STRANGER = "stranger"
+    ACQUAINTANCE = "acquaintance"
+    TRUSTED = "trusted"
+
+
+_TIER_RANK = {
+    PeerTier.STRANGER: 0,
+    PeerTier.ACQUAINTANCE: 1,
+    PeerTier.TRUSTED: 2,
+}
+
+# Process-local promotions (e.g. after HOLA verify this session).
+_session_promotions: dict[str, PeerTier] = {}
+_session_lock = threading.Lock()
 
 
 def _startup_env(name: str) -> str:
@@ -19,6 +76,53 @@ def _startup_env(name: str) -> str:
 
         return (get_secret(name) or "").strip()
     return os.getenv(name, "").strip()
+
+
+def _parse_tier(raw: str) -> Optional[PeerTier]:
+    key = (raw or "").strip().lower()
+    if key in {"stranger", "s"}:
+        return PeerTier.STRANGER
+    if key in {"acquaintance", "acq", "a"}:
+        return PeerTier.ACQUAINTANCE
+    if key in {"trusted", "trust", "t"}:
+        return PeerTier.TRUSTED
+    return None
+
+
+def _parse_peer_tiers_env(raw: str) -> dict[str, PeerTier]:
+    """Parse ``A2A_PEER_TIERS`` as ``id:tier,id=tier`` (comma-separated)."""
+    out: dict[str, PeerTier] = {}
+    for part in (raw or "").split(","):
+        part = part.strip()
+        if not part:
+            continue
+        if ":" in part:
+            ident, _, tier_s = part.partition(":")
+        elif "=" in part:
+            ident, _, tier_s = part.partition("=")
+        else:
+            continue
+        ident = ident.strip()
+        tier = _parse_tier(tier_s)
+        if ident and tier:
+            out[ident] = tier
+    return out
+
+
+def promote_peer(identity: str, tier: PeerTier = PeerTier.ACQUAINTANCE) -> None:
+    """Session-scoped promotion (e.g. after a successful HOLA verify)."""
+    ident = (identity or "").strip()
+    if not ident:
+        return
+    with _session_lock:
+        current = _session_promotions.get(ident)
+        if current is None or _TIER_RANK[tier] > _TIER_RANK[current]:
+            _session_promotions[ident] = tier
+
+
+def clear_session_promotions() -> None:
+    with _session_lock:
+        _session_promotions.clear()
 
 
 def _resolve_passport_identity() -> tuple[str, str]:
@@ -56,13 +160,14 @@ def _resolve_passport_identity() -> tuple[str, str]:
 
 @dataclass(frozen=True)
 class PassportA2ASecurityContext:
-    """Passport JWT auth; falls back to static tokens when JWT audience unset."""
+    """Passport JWT authn-open; elevated actions gated by peer tier."""
 
     jwt_audience: str
     jwt_issuer: str
     bearer_token: str
     peer_tokens: tuple[tuple[str, str], ...]
     trusted_peers: frozenset[str]
+    peer_tiers: dict[str, PeerTier]
     allow_all_users: bool
     requested_host: str
     push_secret: str
@@ -73,12 +178,17 @@ class PassportA2ASecurityContext:
 
         base = A2ASecurityContext.capture()
         audience, issuer = _resolve_passport_identity()
+        tiers = _parse_peer_tiers_env(_startup_env("A2A_PEER_TIERS"))
+        # Deprecated alias: A2A_TRUSTED_PEERS → trusted tier (nothing breaks).
+        for peer in base.trusted_peers:
+            tiers.setdefault(peer, PeerTier.TRUSTED)
         return cls(
             jwt_audience=audience,
             jwt_issuer=issuer,
             bearer_token=base.bearer_token,
             peer_tokens=base.peer_tokens,
             trusted_peers=base.trusted_peers,
+            peer_tiers=tiers,
             allow_all_users=base.allow_all_users,
             requested_host=base.requested_host,
             push_secret=base.push_secret,
@@ -138,11 +248,46 @@ class PassportA2ASecurityContext:
             return f"ip:{client_ip or 'unknown'}"
         return None
 
+    def peer_tier(self, identity: str) -> PeerTier:
+        """Resolve authorization tier for an authenticated identity."""
+        if self.allow_all_users:
+            return PeerTier.TRUSTED
+        ident = (identity or "").strip()
+        with _session_lock:
+            promoted = _session_promotions.get(ident)
+        configured = self.peer_tiers.get(ident)
+        best = PeerTier.STRANGER
+        for candidate in (configured, promoted):
+            if candidate is not None and _TIER_RANK[candidate] > _TIER_RANK[best]:
+                best = candidate
+        # Legacy: listed only in trusted_peers (also folded into peer_tiers at capture).
+        if ident in self.trusted_peers and _TIER_RANK[PeerTier.TRUSTED] > _TIER_RANK[best]:
+            best = PeerTier.TRUSTED
+        return best
+
     def is_trusted_peer(self, identity: str) -> bool:
-        # Match core A2A: fail-closed when the allowlist is empty unless the
-        # operator explicitly set A2A_ALLOW_ALL_USERS.
+        """Authn-open conversation gate: any authenticated peer may talk.
+
+        Elevated / side-effect methods use :meth:`allows_method` (fail-closed by tier).
+        ``A2A_TRUSTED_PEERS`` remains a deprecated alias mapping to the trusted tier.
+        """
+        if self.passport_mode():
+            return True
         if self.allow_all_users:
             return True
         if not self.trusted_peers:
             return False
         return identity in self.trusted_peers
+
+    def allows_method(self, identity: str, method: str) -> bool:
+        """Authz: strangers converse/read; trusted-only methods need trusted tier."""
+        method = (method or "").strip()
+        if not method:
+            return False
+        tier = self.peer_tier(identity)
+        if method in _TRUSTED_ONLY_METHODS:
+            return _TIER_RANK[tier] >= _TIER_RANK[PeerTier.TRUSTED]
+        if method in _STRANGER_METHODS:
+            return True
+        # Unknown methods: acquaintance+ (read-ish default); strangers refused.
+        return _TIER_RANK[tier] >= _TIER_RANK[PeerTier.ACQUAINTANCE]

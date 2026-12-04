@@ -1,11 +1,11 @@
 name: identyclaw-webhooks
 label: IdentyClaw Webhooks
 kind: platform
-version: 0.1.1
+version: 0.2.0
 description: >
   RODiT-signed webhook ingress on /hooks/wake and /hooks/agent (Ed25519 via
   auth sidecar). Separate from Hermes HMAC /webhooks/{route}. Provides
-  send_rodit_webhook outbound tool. Repo: discernible-io/hermes-identyclaw-webhook;
+  send_rodit_webhook outbound tool. Monorepo: discernible-io/hermes-identyclaw (subdir packages/webhooks);
   plugin id / install directory: identyclaw-webhooks.
 author: Discernible IO
 manifest_version: 2
@@ -14,7 +14,7 @@ provides_tools:
   - send_rodit_webhook
 requires_plugins:
   - id: identyclaw-auth
-    version_range: ">=0.3.3"
+    version_range: ">=0.4.0"
 requires_env: []
 optional_env:
   - name: IDENTYCLAW_HOOKS_PORT

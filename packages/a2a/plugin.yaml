@@ -1,13 +1,12 @@
 name: identyclaw-a2a
 label: IdentyClaw A2A
 kind: platform
-version: 0.2.0
+version: 0.3.0
 description: >
   Passport A2A for Hermes beside the bundled platforms/a2a plugin (does not
   shadow core). Inbound Passport JWT auth (token_id identity), /api/login +
   /api/login/timestamp for peer login_server, and identyclaw_a2a_* tools that
-  mint per-peer JWTs only for peers configured under a2a_agents. Fail-closed
-  when A2A_TRUSTED_PEERS is empty unless A2A_ALLOW_ALL_USERS=true.
+  mint per-peer JWTs only for peers configured under a2a_agents. Authn-open (valid Passport JWT admits conversation); authz-tiered via A2A_PEER_TIERS (A2A_TRUSTED_PEERS deprecated alias → trusted).
 author: Discernible IO
 manifest_version: 2
 api_version: 1
@@ -19,7 +18,7 @@ provides_tools:
   - identyclaw_a2a_orchestrate
 requires_plugins:
   - id: identyclaw-auth
-    version_range: ">=0.3.4"
+    version_range: ">=0.4.0"
 requires_env: []
 optional_env:
   - name: IDENTYCLAW_AUTH_PORT
@@ -42,13 +41,19 @@ optional_env:
     description: "Bind host (Passport JWT auth allows remote bind when passport loads)."
     prompt: "A2A bind host"
     password: false
+  - name: A2A_PEER_TIERS
+    description: >
+      Comma-separated tokenId:tier map (stranger|acquaintance|trusted). Default
+      for unknown authenticated Passports is stranger (conversation/read-only).
+    prompt: "Peer tiers (tokenId:trusted,...)"
+    password: false
   - name: A2A_TRUSTED_PEERS
-    description: "Comma-separated trusted peer identities (token_id / name). Required for non-loopback unless A2A_ALLOW_ALL_USERS=true."
-    prompt: "Trusted A2A peer identities"
+    description: "Deprecated alias — listed identities map to tier trusted."
+    prompt: "(deprecated) Trusted peer identities"
     password: false
   - name: A2A_ALLOW_ALL_USERS
-    description: "If true, skip the trusted-peers allowlist (trusted networks only)."
-    prompt: "Allow all authenticated peers? (true/false)"
+    description: "If true, every authenticated peer is treated as trusted (elevated methods allowed)."
+    prompt: "Treat all authenticated peers as trusted? (true/false)"
     password: false
   - name: IDENTYCLAW_JWT_AUDIENCE
     description: "Optional override only — prefer RoditClient.getConfigOwnRodit().own_rodit.owner_id."

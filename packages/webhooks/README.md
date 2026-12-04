@@ -3,27 +3,24 @@
 Hermes **platform plugin** (`identyclaw-webhooks`) that serves RODiT-signed
 `/hooks/wake` and `/hooks/agent` (Ed25519 verify via the auth sidecar).
 
-**Depends on** [`identyclaw-auth`](https://github.com/discernible-io/hermes-identyclaw-auth)
-(`requires_plugins`) and a healthy auth sidecar on `:9910`:
+Part of [`hermes-identyclaw`](https://github.com/discernible-io/hermes-identyclaw) (`packages/webhooks`).
+
+**Depends on** `identyclaw-auth` (`requires_plugins` ≥0.4.0) and a healthy auth sidecar on `:9910`:
 
 ```bash
-hermes plugins install discernible-io/hermes-identyclaw-auth --enable
+hermes plugins install identyclaw-auth --enable
 hermes identyclaw install-deps && hermes identyclaw sidecar start
 curl -fsS http://127.0.0.1:9910/health
-hermes plugins install discernible-io/hermes-identyclaw-webhook --enable
+hermes plugins install identyclaw-webhooks --enable
 ```
 
 Leaves Hermes HMAC `/webhooks/{route}` unchanged.
 
-Follows the stock [Hermes Plugins](https://hermes-agent.nousresearch.com/docs/user-guide/features/plugins/) flow:
-`hermes plugins install owner/repo` → enable (opt-in).
-
 | Surface | Value |
 |---------|-------|
-| GitHub repo | `discernible-io/hermes-identyclaw-webhook` |
-| Plugin id / install dir | `identyclaw-webhooks` |
-
-Catalog submission is optional; `owner/repo` is enough.
+| Monorepo | `discernible-io/hermes-identyclaw` |
+| Subdir | `packages/webhooks` |
+| Plugin id | `identyclaw-webhooks` |
 
 ## Install (default Hermes UX)
 
@@ -31,7 +28,7 @@ Catalog submission is optional; `owner/repo` is enough.
 export HERMES_HOME="${HERMES_HOME:-$HOME/.hermes}"
 curl -fsS http://127.0.0.1:9910/health
 
-hermes plugins install discernible-io/hermes-identyclaw-webhook
+hermes plugins install identyclaw-webhooks
 # Enable 'identyclaw-webhooks' now? → y
 ```
 
