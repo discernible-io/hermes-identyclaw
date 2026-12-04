@@ -1,6 +1,6 @@
 name: identyclaw-auth
 label: IdentyClaw Auth
-version: 0.4.3
+version: 0.4.4
 manifest_version: 2
 api_version: 1
 description: >
@@ -57,10 +57,20 @@ optional_env:
       `hermes identyclaw sidecar start` or the optional systemd unit.
     prompt: "Auto-start auth sidecar when missing? (true/false)"
     password: false
+  - name: IDENTYCLAW_SECRETS_DIR
+    description: >
+      Optional secrets root. Use this when the profile secrets dir is a
+      read-only host mount (for example /opt/data/secrets). Pair it with
+      IDENTYCLAW_SIDECAR_TOKEN and NEAR_CREDENTIALS_FILE_PATH so the sidecar
+      does not try to create keys in a read-only directory.
+    prompt: "(optional) Host secrets directory"
+    password: false
   - name: IDENTYCLAW_SIDECAR_TOKEN
     description: >
       Bearer token for localhost sidecar routes (except /health). Auto-created
       under $HERMES_HOME/secrets/identyclaw/sidecar-token (0600) when unset.
+      Required when the secrets directory is read-only — the process degrades
+      with SECRETS_READONLY instead of crashing on EROFS.
     prompt: "(optional) Sidecar bearer token"
     password: true
   - name: IDENTYCLAW_NODE_BIN

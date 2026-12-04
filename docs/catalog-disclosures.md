@@ -6,7 +6,8 @@
 - May create NEAR credentials under `$HERMES_HOME/secrets/near-credentials/` and cache JWTs / sidecar token under `$HERMES_HOME/secrets/identyclaw/`
 - HTTPS to `https://api.identyclaw.com` + NEAR RPC; private keys never leave the host
 - Optional `on_session_start` may spawn Node sidecar on `127.0.0.1:9910` only when `IDENTYCLAW_SIDECAR_AUTOSTART=true` (**default off**)
-- Non-health sidecar routes require a per-install bearer token (`secrets/identyclaw/sidecar-token`, 0600)
+- Non-health sidecar routes require a per-install bearer token (`secrets/identyclaw/sidecar-token`, 0600). Read-only secret mounts must supply `IDENTYCLAW_SIDECAR_TOKEN` (`SECRETS_READONLY` otherwise)
+- Sidecar health is socket `/health`, not a pidfile. API pin is `sidecar-compat.lock.json` (`SIDECAR_VERSION_MISMATCH` on skew). `hermes identyclaw selftest` separates sidecar, HOLA, and webhook-gateway failures
 - Passport mint is human checkout at purchase.identyclaw.com
 - No telemetry
 

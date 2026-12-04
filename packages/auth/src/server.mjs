@@ -49,6 +49,7 @@ import {
   assertSidecarAuthorized,
   loadOrCreateSidecarToken,
 } from "./lib/local-auth.mjs";
+import { healthPayload, versionMismatchBody } from "./lib/sidecar-api.mjs";
 
 const DEFAULT_HOST = "127.0.0.1";
 const DEFAULT_PORT = Number(process.env.IDENTYCLAW_AUTH_PORT || 9910);
@@ -127,7 +128,13 @@ export function createAuthServer({
 
     try {
       if (method === "GET" && path === "/health") {
-        return sendJson(res, 200, { ok: true, service: "hermes-identyclaw-auth" });
+        return sendJson(res, 200, healthPayload());
+      }
+
+      // Legacy unversioned login. Answer before the bearer check so a
+      // version skew surfaces as SIDECAR_VERSION_MISMATCH, not HTTP 401.
+      if (method === "POST" && path === "/login_server") {
+        return sendJson(res, 426, versionMismatchBody("/login_server"));
       }
 
       assertLocalhostHost(req, { port: listenPort() });
@@ -417,16 +424,8 @@ export function createAuthServer({
     host,
     port,
     token: sidecarToken,
-    listen() {
-      return new Promise((resolve, reject) => {
-        server.once("error", reject);
-        server.listen(port, host, () => {
-          server.off("error", reject);
-          const addr = server.address();
-          const actualPort = addr && typeof addr === "object" ? addr.port : port;
-          resolve({ host, port: actualPort });
-        });
-      });
+    listen({ retries = 5, delayMs = 200 } = {}) {
+      return listenHttpServer(server, { host, port, retries, delayMs });
     },
     close() {
       return new Promise((resolve, reject) => {
@@ -434,6 +433,53 @@ export function createAuthServer({
       });
     },
   };
+}
+
+/**
+ * Bind with a short retry. EADDRINUSE from an orphan on :9910 used to
+ * die mid-turn as a generic listen error.
+ */
+export function listenHttpServer(server, { host, port, retries = 5, delayMs = 200 } = {}) {
+  const once = () =>
+    new Promise((resolve, reject) => {
+      const onError = (err) => {
+        server.off("listening", onListening);
+        reject(err);
+      };
+      const onListening = () => {
+        server.off("error", onError);
+        const addr = server.address();
+        const actualPort = addr && typeof addr === "object" ? addr.port : port;
+        resolve({ host, port: actualPort });
+      };
+      server.once("error", onError);
+      server.once("listening", onListening);
+      server.listen(port, host);
+    });
+
+  const attempts = Math.max(1, Number(retries) || 1);
+  const pause = Math.max(0, Number(delayMs) || 0);
+  return (async () => {
+    let last;
+    for (let i = 1; i <= attempts; i++) {
+      try {
+        return await once();
+      } catch (err) {
+        last = err;
+        if (err?.code !== "EADDRINUSE" || i === attempts) break;
+        await new Promise((resolve) => setTimeout(resolve, pause));
+      }
+    }
+    if (last?.code === "EADDRINUSE") {
+      const wrapped = new Error(
+        `EADDRINUSE: ${host}:${port} is already bound. An orphan process may still hold the port. Stop it or set IDENTYCLAW_AUTH_PORT.`
+      );
+      wrapped.code = "EADDRINUSE";
+      wrapped.cause = last;
+      throw wrapped;
+    }
+    throw last;
+  })();
 }
 
 export async function main(argv = process.argv.slice(2)) {
@@ -460,7 +506,13 @@ export async function main(argv = process.argv.slice(2)) {
 
 if (import.meta.url === `file://${process.argv[1]}`) {
   main().catch((err) => {
-    console.error(JSON.stringify({ ok: false, error: err.message || String(err) }));
+    console.error(
+      JSON.stringify({
+        ok: false,
+        code: err?.code || undefined,
+        error: err?.message || String(err),
+      })
+    );
     process.exit(1);
   });
 }

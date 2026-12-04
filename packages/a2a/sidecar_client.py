@@ -103,11 +103,53 @@ def _get(path: str, timeout: float = 10.0, *, auth: bool = False) -> dict:
         return json.loads(resp.read().decode("utf-8"))
 
 
+_EXPECTED_API = "v1"
+_EXPECTED_LOGIN = "/v1/login_server"
+_EXPECTED_SERVICE = "hermes-identyclaw-auth"
+
+
+def _version_mismatch(payload: dict, *, path: str) -> bool:
+    if payload.get("code") == "SIDECAR_VERSION_MISMATCH":
+        return True
+    # Old sidecars answer /v1/login_server with 404; that is a pin miss, not a 401.
+    if path == _EXPECTED_LOGIN and payload.get("_http_status") == 404:
+        return True
+    return False
+
+
 def health() -> bool:
     try:
-        return bool(_get("/health").get("ok"))
+        body = _get("/health")
+        if not body.get("ok"):
+            return False
+        service = str(body.get("service") or "")
+        if service and service != _EXPECTED_SERVICE:
+            return False
+        return True
     except Exception:
         return False
+
+
+def health_report() -> dict[str, Any]:
+    """Socket /health body, or a named failure. Never treats a pidfile as health."""
+    try:
+        body = _get("/health")
+    except Exception as exc:
+        return {"ok": False, "code": "SIDECAR_DOWN", "error": str(exc), "liveness": "socket"}
+    if not isinstance(body, dict):
+        return {"ok": False, "code": "SIDECAR_DOWN", "error": "non-object /health", "liveness": "socket"}
+    body.setdefault("liveness", "socket")
+    api = str(body.get("api") or "")
+    login = str(body.get("login_server") or "")
+    if api and api != _EXPECTED_API:
+        body["ok"] = False
+        body["code"] = "SIDECAR_VERSION_MISMATCH"
+        body["error"] = f"sidecar api {api} != plugin pin {_EXPECTED_API}"
+    elif login and login != _EXPECTED_LOGIN:
+        body["ok"] = False
+        body["code"] = "SIDECAR_VERSION_MISMATCH"
+        body["error"] = f"sidecar login_server {login} != {_EXPECTED_LOGIN}"
+    return body
 
 
 def own_passport() -> dict[str, Any]:
@@ -134,7 +176,16 @@ def login_server(api_endpoint: Optional[str] = None) -> dict[str, Any]:
     body: dict[str, Any] = {}
     if api_endpoint:
         body["apiEndpoint"] = api_endpoint
-    return _post("/v1/login_server", body, timeout=120.0)
+    result = _post("/v1/login_server", body, timeout=120.0)
+    if isinstance(result, dict) and _version_mismatch(result, path="/v1/login_server"):
+        result["ok"] = False
+        result["code"] = "SIDECAR_VERSION_MISMATCH"
+        result.setdefault(
+            "error",
+            "SIDECAR_VERSION_MISMATCH: plugin and sidecar disagree on POST /v1/login_server. "
+            "This is not a peer 401 and not a webhook-gateway failure.",
+        )
+    return result
 
 
 def authenticate_webhook(

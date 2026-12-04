@@ -44,7 +44,13 @@ def register(ctx) -> None:
     )
     for name, schema, handler in registrations:
         try:
-            ctx.register_tool(name=name, toolset=toolset, schema=schema, handler=handler)
+            ctx.register_tool(
+                name=name,
+                toolset=toolset,
+                schema=schema,
+                handler=handler,
+                override=False,
+            )
         except Exception:
             logger.warning("identyclaw-auth: failed to register tool %s", name, exc_info=True)
 

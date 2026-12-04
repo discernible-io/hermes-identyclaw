@@ -3,10 +3,12 @@
 from __future__ import annotations
 
 import asyncio
+import errno
 import json
 import logging
 import os
 import threading
+import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any, Dict, Optional
 from urllib.parse import urlsplit
@@ -19,6 +21,28 @@ logger = logging.getLogger(__name__)
 
 _DEFAULT_PORT = 9911
 _MAX_BODY = 1_048_576
+
+
+def _bind_with_retry(host: str, port: int, handler, *, retries: int = 5, delay: float = 0.2):
+    """Retry EADDRINUSE briefly, then raise a named bind error."""
+    last: Optional[OSError] = None
+    for attempt in range(1, retries + 1):
+        try:
+            return ThreadingHTTPServer((host, port), handler)
+        except OSError as exc:
+            last = exc
+            if exc.errno != errno.EADDRINUSE or attempt == retries:
+                if exc.errno == errno.EADDRINUSE:
+                    err = OSError(
+                        errno.EADDRINUSE,
+                        f"EADDRINUSE: {host}:{port} is already bound "
+                        "(orphan webhook gateway?). Stop it or set IDENTYCLAW_HOOKS_PORT.",
+                    )
+                    raise err from exc
+                raise
+            time.sleep(delay)
+    assert last is not None
+    raise last
 
 
 def _header(headers, name: str) -> str:
@@ -208,9 +232,17 @@ class IdentyClawHooksAdapter(BasePlatformAdapter):
     async def connect(self, **_kwargs) -> bool:
         self._loop = asyncio.get_running_loop()
         try:
-            self._httpd = ThreadingHTTPServer((self.host, self.port), HooksRequestHandler)
+            self._httpd = _bind_with_retry(self.host, self.port, HooksRequestHandler)
         except OSError as e:
-            logger.error("identyclaw-hooks: bind %s:%s failed — %s", self.host, self.port, e)
+            code = "EADDRINUSE" if e.errno == errno.EADDRINUSE else "WEBHOOK_GATEWAY_BIND_FAILED"
+            logger.error(
+                "identyclaw-hooks: %s bind %s:%s failed — %s. "
+                "This is the webhook gateway, not the auth sidecar and not A2A.",
+                code,
+                self.host,
+                self.port,
+                e,
+            )
             return False
         self._httpd.daemon_threads = True
         self._httpd.adapter = self  # type: ignore[attr-defined]

@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+import errno
 import json
 import logging
 import os
 import shutil
+import socket
 import subprocess
 import urllib.error
 import urllib.request
@@ -39,6 +41,7 @@ _CHILD_ENV_ALLOW = {
     "IDENTYCLAW_AUTH_HOST",
     "IDENTYCLAW_AUTH_PORT",
     "IDENTYCLAW_SIDECAR_TOKEN",
+    "IDENTYCLAW_SECRETS_DIR",
     "IDENTYCLAW_NODE_BIN",
     "IDENTYCLAW_JWT_AUDIENCE",
     "IDENTYCLAW_JWT_ISSUER",
@@ -112,12 +115,25 @@ def sidecar_autostart_enabled() -> bool:
     return raw in {"1", "true", "yes", "on"}
 
 
+class SidecarSecretsError(RuntimeError):
+    """Secrets dir is not writable and no host-provided token was set."""
+
+    code = "SECRETS_READONLY"
+
+
+def secrets_dir() -> Path:
+    raw = (os.getenv("IDENTYCLAW_SECRETS_DIR") or "").strip()
+    if raw:
+        return Path(raw).expanduser().resolve()
+    return hermes_home() / "secrets"
+
+
 def plugin_state_path() -> Path:
-    return hermes_home() / "secrets" / "identyclaw" / "plugin-state.json"
+    return secrets_dir() / "identyclaw" / "plugin-state.json"
 
 
 def sidecar_token_path() -> Path:
-    return hermes_home() / "secrets" / "identyclaw" / "sidecar-token"
+    return secrets_dir() / "identyclaw" / "sidecar-token"
 
 
 def load_plugin_state() -> dict[str, Any]:
@@ -179,17 +195,30 @@ def load_or_create_sidecar_token() -> str:
     import secrets
 
     token = secrets.token_urlsafe(32)
-    path.parent.mkdir(parents=True, exist_ok=True)
     try:
-        os.chmod(path.parent, 0o700)
-    except OSError:
-        pass
-    path.write_text(f"{token}\n", encoding="utf-8")
+        path.parent.mkdir(parents=True, exist_ok=True)
+        try:
+            os.chmod(path.parent, 0o700)
+        except OSError:
+            pass
+        path.write_text(f"{token}\n", encoding="utf-8")
+        try:
+            os.chmod(path, 0o600)
+        except OSError:
+            pass
+    except OSError as exc:
+        if exc.errno in {errno.EROFS, errno.EACCES, errno.EPERM}:
+            raise SidecarSecretsError(
+                "SECRETS_READONLY: cannot write the sidecar bearer. "
+                "Set IDENTYCLAW_SIDECAR_TOKEN from a host-provided secret mount "
+                "(and NEAR_CREDENTIALS_FILE_PATH for the key)."
+            ) from exc
+        raise
     try:
-        os.chmod(path, 0o600)
-    except OSError:
-        pass
-    save_plugin_state({"sidecar_token_path": str(path)})
+        save_plugin_state({"sidecar_token_path": str(path)})
+    except OSError as exc:
+        if exc.errno not in {errno.EROFS, errno.EACCES, errno.EPERM}:
+            raise
     return token
 
 
@@ -239,7 +268,10 @@ def install_node_deps(*, omit_dev: bool = True) -> int:
 
 
 def near_credentials_dir() -> Path:
-    return hermes_home() / "secrets" / "near-credentials"
+    raw = (os.getenv("IDENTYCLAW_NEAR_CREDENTIALS_DIR") or "").strip()
+    if raw:
+        return Path(raw).expanduser().resolve()
+    return secrets_dir() / "near-credentials"
 
 
 def list_near_credential_files() -> list[Path]:
@@ -547,7 +579,19 @@ def _sidecar_headers(*, auth: bool = False) -> dict[str, str]:
     return headers
 
 
-def sidecar_health(timeout: float = 2.0) -> bool:
+_SIDECAR_SERVICE = "hermes-identyclaw-auth"
+
+
+def tcp_open(host: str, port: int, timeout: float = 1.5) -> bool:
+    """True only when a TCP handshake to host:port succeeds."""
+    try:
+        with socket.create_connection((host, int(port)), timeout=timeout):
+            return True
+    except OSError:
+        return False
+
+
+def fetch_health(timeout: float = 2.0) -> Optional[dict[str, Any]]:
     try:
         req = urllib.request.Request(
             sidecar_base().rstrip("/") + "/health",
@@ -556,9 +600,49 @@ def sidecar_health(timeout: float = 2.0) -> bool:
         )
         with urllib.request.urlopen(req, timeout=timeout) as resp:  # noqa: S310 — localhost
             data = json.loads(resp.read().decode("utf-8"))
-            return bool(data.get("ok"))
+            return data if isinstance(data, dict) else None
     except Exception:
-        return False
+        return None
+
+
+def interpret_sidecar_liveness(
+    *,
+    socket_open: bool,
+    health_body: Optional[dict[str, Any]],
+    pid: Optional[int],
+    pid_alive: bool,
+) -> dict[str, Any]:
+    """Health is the live socket, never the pidfile.
+
+    A stale pidfile used to report healthy:true while the process was dead.
+    """
+    body = health_body if isinstance(health_body, dict) else None
+    http_ok = bool(body and body.get("ok") is True)
+    service = str(body.get("service") or "") if body else ""
+    identity_ok = http_ok and (not service or service == _SIDECAR_SERVICE)
+    healthy = bool(socket_open and identity_ok)
+    return {
+        "healthy": healthy,
+        "liveness": "socket",
+        "socket_open": bool(socket_open),
+        "stale_pidfile": bool(pid is not None and not pid_alive),
+        "service": service or None,
+        "api": body.get("api") if body else None,
+        "login_server": body.get("login_server") if body else None,
+    }
+
+
+def sidecar_health(timeout: float = 2.0) -> bool:
+    listening = tcp_open(auth_host(), auth_port(), timeout=min(timeout, 1.5))
+    body = fetch_health(timeout) if listening else None
+    return bool(
+        interpret_sidecar_liveness(
+            socket_open=listening,
+            health_body=body,
+            pid=None,
+            pid_alive=True,
+        )["healthy"]
+    )
 
 
 def sidecar_request(
@@ -614,15 +698,29 @@ def pid_alive(pid: int) -> bool:
 
 def sidecar_status() -> dict[str, Any]:
     pid = read_pid()
-    healthy = sidecar_health()
+    alive = bool(pid and pid_alive(pid))
+    listening = tcp_open(auth_host(), auth_port())
+    body = fetch_health() if listening else None
+    judged = interpret_sidecar_liveness(
+        socket_open=listening,
+        health_body=body,
+        pid=pid,
+        pid_alive=alive,
+    )
     return {
-        "ok": True,
-        "healthy": healthy,
+        "ok": judged["healthy"],
+        "healthy": judged["healthy"],
+        "liveness": "socket",
+        "socket_open": judged["socket_open"],
+        "stale_pidfile": judged["stale_pidfile"],
+        "service": judged["service"],
+        "api": judged["api"],
+        "login_server": judged["login_server"],
         "base": sidecar_base(),
         "port": auth_port(),
         "host": auth_host(),
         "pid": pid,
-        "pid_alive": bool(pid and pid_alive(pid)),
+        "pid_alive": alive,
         "pidfile": str(pidfile_path()),
         "deps_installed": deps_installed(),
         "autostart": sidecar_autostart_enabled(),
@@ -654,7 +752,10 @@ def start_sidecar(*, foreground: bool = False) -> dict[str, Any]:
         }
 
     ensure_near_credentials_env(mutate_process=False)
-    load_or_create_sidecar_token()
+    try:
+        load_or_create_sidecar_token()
+    except SidecarSecretsError as exc:
+        return {"ok": False, "code": SidecarSecretsError.code, "error": str(exc)}
     port = auth_port()
     env = _child_env()
     env["IDENTYCLAW_AUTH_PORT"] = str(port)
@@ -709,14 +810,32 @@ def start_sidecar(*, foreground: bool = False) -> dict[str, Any]:
         except Exception:
             break
 
+    detail = _log_tail(logfile)
+    code = "EADDRINUSE" if "EADDRINUSE" in detail else "SIDECAR_NOT_HEALTHY"
+    error = (
+        f"EADDRINUSE: port {port} is already bound (orphan sidecar?). "
+        "Stop the listener or set IDENTYCLAW_AUTH_PORT."
+        if code == "EADDRINUSE"
+        else "Sidecar did not become healthy"
+    )
     return {
         "ok": False,
-        "error": "Sidecar did not become healthy",
+        "code": code,
+        "error": error,
         "pid": proc.pid,
         "log": str(logfile),
+        "log_tail": detail[-500:] if detail else "",
         "hint": "Check NEAR_CREDENTIALS_FILE_PATH and the log file",
-        **{k: v for k, v in sidecar_status().items() if k != "ok"},
+        **{k: v for k, v in sidecar_status().items() if k not in {"ok", "error"}},
     }
+
+
+def _log_tail(path: Path, limit: int = 2000) -> str:
+    try:
+        text = path.read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return ""
+    return text[-limit:]
 
 
 def stop_sidecar() -> dict[str, Any]:

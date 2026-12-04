@@ -181,8 +181,9 @@ VERIFY_HOLA = {
 SIDECAR_STATUS = {
     "name": "identyclaw_sidecar_status",
     "description": (
-        "Check whether the localhost IdentyClaw auth sidecar (default :9910) is "
-        "healthy. Peer A2A/webhooks require this process."
+        "Liveness of the localhost IdentyClaw auth sidecar (default :9910). "
+        "healthy is a socket /health check, not the pidfile. Peer A2A/webhooks "
+        "require this process."
     ),
     "parameters": {
         "type": "object",

@@ -185,6 +185,13 @@ def _setup_argparse(subparser) -> None:
     sc_subs.add_parser("ensure", help="Start only if /health is down (respects AUTOSTART)")
 
     subs.add_parser("status", help="Alias for sidecar status + deps state")
+    subs.add_parser(
+        "selftest",
+        help=(
+            "HOLA mint → API verify, plus webhook-gateway probe. "
+            "Reports which leg died (WEBHOOK_GATEWAY_DOWN is not a sidecar failure)."
+        ),
+    )
 
 
 def _handle(args) -> None:
@@ -193,7 +200,7 @@ def _handle(args) -> None:
         print(
             "Usage: hermes identyclaw <enroll|ensure_session|logout|me|list_sessions|request|"
             "create_hola|verify_hola|hash_file|fetch_timestamp|sign_file|witness_hash|"
-            "verify_file|install-deps|sidecar|status> …",
+            "verify_file|install-deps|sidecar|status|selftest> …",
             file=sys.stderr,
         )
         sys.exit(2)
@@ -227,6 +234,14 @@ def _handle(args) -> None:
     if cmd == "enroll":
         # Same path as install-deps so the account_id banner is unmistakable.
         sys.exit(_print(node_bridge.ensure_enrolled()))
+
+    if cmd == "selftest":
+        try:
+            from . import selftest as identyclaw_selftest
+        except ImportError:  # flat plugin-dir import
+            import selftest as identyclaw_selftest  # type: ignore
+
+        sys.exit(_print(identyclaw_selftest.run_selftest()))
 
     if cmd == "status":
         payload = node_bridge.sidecar_status()

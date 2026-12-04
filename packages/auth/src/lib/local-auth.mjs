@@ -34,7 +34,20 @@ export function loadOrCreateSidecarToken({ tokenPath = sidecarTokenPath() } = {}
   const fromEnv = normalizeSidecarToken(process.env.IDENTYCLAW_SIDECAR_TOKEN || "");
   if (fromEnv) return fromEnv;
 
-  ensureSecretsLayout();
+  try {
+    ensureSecretsLayout();
+  } catch (err) {
+    if (err?.code === "SECRETS_READONLY") {
+      const wrapped = new Error(
+        "SECRETS_READONLY: secrets dir is not writable and IDENTYCLAW_SIDECAR_TOKEN is unset. " +
+          "Mount the host secret and export IDENTYCLAW_SIDECAR_TOKEN."
+      );
+      wrapped.code = "SECRETS_READONLY";
+      wrapped.cause = err;
+      throw wrapped;
+    }
+    throw err;
+  }
   try {
     if (fs.existsSync(tokenPath)) {
       const existing = normalizeSidecarToken(fs.readFileSync(tokenPath, "utf8"));
@@ -59,11 +72,26 @@ export function loadOrCreateSidecarToken({ tokenPath = sidecarTokenPath() } = {}
   }
 
   const token = crypto.randomBytes(32).toString("base64url");
-  fs.writeFileSync(tokenPath, `${token}\n`, { encoding: "utf8", mode: 0o600 });
   try {
-    fs.chmodSync(tokenPath, 0o600);
-  } catch {
-    /* best-effort */
+    fs.mkdirSync(path.dirname(tokenPath), { recursive: true, mode: 0o700 });
+    fs.writeFileSync(tokenPath, `${token}\n`, { encoding: "utf8", mode: 0o600 });
+    try {
+      fs.chmodSync(tokenPath, 0o600);
+    } catch {
+      /* best-effort */
+    }
+  } catch (err) {
+    if (err?.code === "EROFS" || err?.code === "EACCES" || err?.code === "EPERM" || err?.code === "SECRETS_READONLY") {
+      const wrapped = new Error(
+        "SECRETS_READONLY: cannot write the sidecar bearer. " +
+          "This sandbox's secrets dir is not writable — set IDENTYCLAW_SIDECAR_TOKEN " +
+          "from a host-provided mount (and NEAR_CREDENTIALS_FILE_PATH for the key)."
+      );
+      wrapped.code = "SECRETS_READONLY";
+      wrapped.cause = err;
+      throw wrapped;
+    }
+    throw err;
   }
   return token;
 }

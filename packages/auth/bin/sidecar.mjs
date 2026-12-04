@@ -2,6 +2,12 @@
 import { main } from "../src/server.mjs";
 
 main().catch((err) => {
-  console.error(JSON.stringify({ ok: false, error: err.message || String(err) }));
+  console.error(
+    JSON.stringify({
+      ok: false,
+      code: err?.code || undefined,
+      error: err?.message || String(err),
+    })
+  );
   process.exit(1);
 });

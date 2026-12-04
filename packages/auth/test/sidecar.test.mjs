@@ -123,6 +123,9 @@ describe("auth sidecar HTTP surface", () => {
       const body = await res.json();
       assert.equal(body.ok, true);
       assert.equal(body.service, "hermes-identyclaw-auth");
+      assert.equal(body.api, "v1");
+      assert.equal(body.login_server, "/v1/login_server");
+      assert.equal(body.liveness, "socket");
     } finally {
       await new Promise((resolve) => svc.server.close(resolve));
     }
@@ -360,6 +363,122 @@ describe("logout clears cached jwt", () => {
       if (prevBase === undefined) delete process.env.IDENTYCLAW_BASE_URL;
       else process.env.IDENTYCLAW_BASE_URL = prevBase;
       fs.rmSync(tmp, { recursive: true, force: true });
+    }
+  });
+});
+
+describe("sidecar API pin", () => {
+  it("answers legacy POST /login_server with SIDECAR_VERSION_MISMATCH, not 401", async () => {
+    const svc = createAuthServer({ host: "127.0.0.1", port: 0, token: "test-token" });
+    await svc.listen({ retries: 1, delayMs: 0 });
+    const { port } = svc.server.address();
+    try {
+      const res = await fetch(`http://127.0.0.1:${port}/login_server`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: "{}",
+      });
+      assert.equal(res.status, 426);
+      const body = await res.json();
+      assert.equal(body.code, "SIDECAR_VERSION_MISMATCH");
+      assert.equal(body.expected_path, "/v1/login_server");
+    } finally {
+      await svc.close();
+    }
+  });
+
+  it("names EADDRINUSE after the bind retry is exhausted", async () => {
+    const first = createAuthServer({ host: "127.0.0.1", port: 0, token: "test-token" });
+    await first.listen({ retries: 1, delayMs: 0 });
+    const { port } = first.server.address();
+    const second = createAuthServer({ host: "127.0.0.1", port, token: "test-token" });
+    try {
+      await assert.rejects(
+        () => second.listen({ retries: 2, delayMs: 10 }),
+        (err) => err.code === "EADDRINUSE" && /EADDRINUSE/.test(err.message)
+      );
+    } finally {
+      await first.close();
+    }
+  });
+
+  it("rejects a toy token and a repeat of that token", async () => {
+    const svc = createAuthServer({ host: "127.0.0.1", port: 0, token: "test-token" });
+    await svc.listen({ retries: 1, delayMs: 0 });
+    const { port } = svc.server.address();
+    const toy = "toy.not-a-passport.token";
+    try {
+      for (let i = 0; i < 2; i++) {
+        const res = await fetch(`http://127.0.0.1:${port}/v1/validate_jwt`, {
+          method: "POST",
+          headers: authHeaders("test-token"),
+          body: JSON.stringify({ token: toy }),
+        });
+        assert.equal(res.status, 401);
+        const body = await res.json();
+        assert.equal(body.valid, false);
+      }
+    } finally {
+      await svc.close();
+    }
+  });
+});
+
+describe("read-only secret mount", () => {
+  it("uses a host-provided IDENTYCLAW_SIDECAR_TOKEN and refuses to invent one", async () => {
+    const os = await import("node:os");
+    const path = await import("node:path");
+    const fs = await import("node:fs");
+    const { loadOrCreateSidecarToken } = await import("../src/lib/local-auth.mjs");
+    const home = fs.mkdtempSync(path.join(os.tmpdir(), "identyclaw-ro-home-"));
+    const ro = fs.mkdtempSync(path.join(os.tmpdir(), "identyclaw-ro-sec-"));
+    fs.chmodSync(ro, 0o555);
+    const prevHome = process.env.IDENTYCLAW_HOME;
+    const prevToken = process.env.IDENTYCLAW_SIDECAR_TOKEN;
+    process.env.IDENTYCLAW_HOME = home;
+    try {
+      process.env.IDENTYCLAW_SIDECAR_TOKEN = "host-mount-token";
+      assert.equal(
+        loadOrCreateSidecarToken({ tokenPath: path.join(ro, "sidecar-token") }),
+        "host-mount-token"
+      );
+      delete process.env.IDENTYCLAW_SIDECAR_TOKEN;
+      assert.throws(
+        () => loadOrCreateSidecarToken({ tokenPath: path.join(ro, "sidecar-token") }),
+        (err) => err.code === "SECRETS_READONLY"
+      );
+    } finally {
+      if (prevHome === undefined) delete process.env.IDENTYCLAW_HOME;
+      else process.env.IDENTYCLAW_HOME = prevHome;
+      if (prevToken === undefined) delete process.env.IDENTYCLAW_SIDECAR_TOKEN;
+      else process.env.IDENTYCLAW_SIDECAR_TOKEN = prevToken;
+      fs.chmodSync(ro, 0o700);
+      fs.rmSync(ro, { recursive: true, force: true });
+      fs.rmSync(home, { recursive: true, force: true });
+    }
+  });
+});
+
+describe("offline file-sign verify", () => {
+  it("does not call the network when skipHmacApi is set", async () => {
+    let calls = 0;
+    const prev = globalThis.fetch;
+    globalThis.fetch = async () => {
+      calls += 1;
+      return new Response("no", { status: 500 });
+    };
+    try {
+      const { verifyFile } = await import("../src/lib/file-sign.mjs");
+      const report = await verifyFile({
+        hash: "ab".repeat(32),
+        sig: { schema: "not-a-package" },
+        skipHmacApi: true,
+        useRpc: false,
+      });
+      assert.equal(calls, 0);
+      assert.equal(report.verified, false);
+    } finally {
+      globalThis.fetch = prev;
     }
   });
 });

@@ -29,7 +29,15 @@ export function appDir() {
   return path.join(path.dirname(repoRoot), "hermes-agents-app");
 }
 
+const _memoryJwt = new Map();
+
+function isReadOnlyFs(err) {
+  return !!err && (err.code === "EROFS" || err.code === "EACCES" || err.code === "EPERM" || err.code === "SECRETS_READONLY");
+}
+
 export function secretsDir() {
+  const override = (process.env.IDENTYCLAW_SECRETS_DIR || "").trim();
+  if (override) return path.resolve(override);
   return path.join(appDir(), "secrets");
 }
 
@@ -65,11 +73,24 @@ export function jwtPathFor(baseUrl = defaultBaseUrl()) {
 
 export function ensureSecretsLayout() {
   for (const dir of [secretsDir(), nearCredentialsDir(), identyclawSecretsDir()]) {
-    fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
     try {
-      fs.chmodSync(dir, 0o700);
-    } catch {
-      /* ignore */
+      fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+      try {
+        fs.chmodSync(dir, 0o700);
+      } catch {
+        /* chmod is best-effort; a host mount may refuse it */
+      }
+    } catch (err) {
+      if (isReadOnlyFs(err)) {
+        const wrapped = new Error(
+          `SECRETS_READONLY: ${dir} is not writable. Mount host secrets and set ` +
+            "IDENTYCLAW_SIDECAR_TOKEN plus NEAR_CREDENTIALS_FILE_PATH."
+        );
+        wrapped.code = "SECRETS_READONLY";
+        wrapped.cause = err;
+        throw wrapped;
+      }
+      throw err;
     }
   }
 }
@@ -208,6 +229,7 @@ function normalizeCreds(raw, filePath) {
 }
 
 export function loadJwt(baseUrl = defaultBaseUrl()) {
+  if (_memoryJwt.has(baseUrl)) return _memoryJwt.get(baseUrl);
   const p = jwtPathFor(baseUrl);
   if (!fs.existsSync(p)) return null;
   const jwt = fs.readFileSync(p, "utf8").trim();
@@ -215,9 +237,23 @@ export function loadJwt(baseUrl = defaultBaseUrl()) {
 }
 
 export function saveJwt(jwt, baseUrl = defaultBaseUrl(), meta = {}) {
-  ensureSecretsLayout();
+  try {
+    ensureSecretsLayout();
+  } catch (err) {
+    if (err?.code === "SECRETS_READONLY") {
+      _memoryJwt.set(baseUrl, jwt);
+      return null;
+    }
+    throw err;
+  }
   const p = jwtPathFor(baseUrl);
-  fs.writeFileSync(p, jwt, { mode: 0o600 });
+  try {
+    fs.writeFileSync(p, jwt, { mode: 0o600 });
+  } catch (err) {
+    if (!isReadOnlyFs(err)) throw err;
+    _memoryJwt.set(baseUrl, jwt);
+    return null;
+  }
   const sessions = loadSessionsMeta();
   sessions[baseUrl] = {
     jwt_path: p,
@@ -225,17 +261,34 @@ export function saveJwt(jwt, baseUrl = defaultBaseUrl(), meta = {}) {
     updated_at: new Date().toISOString(),
     ...meta,
   };
-  fs.writeFileSync(sessionsMetaPath(), JSON.stringify(sessions, null, 2) + "\n", {
-    mode: 0o600,
-  });
+  try {
+    fs.writeFileSync(sessionsMetaPath(), JSON.stringify(sessions, null, 2) + "\n", {
+      mode: 0o600,
+    });
+  } catch (err) {
+    if (!isReadOnlyFs(err)) throw err;
+    _memoryJwt.set(baseUrl, jwt);
+    return null;
+  }
+  _memoryJwt.delete(baseUrl);
   return p;
 }
 
 /** Drop cached JWT + sessions.json entry for one API host. */
 export function clearJwt(baseUrl = defaultBaseUrl()) {
-  const p = jwtPathFor(baseUrl);
   let cleared = false;
-  if (fs.existsSync(p)) {
+  if (_memoryJwt.has(baseUrl)) {
+    _memoryJwt.delete(baseUrl);
+    cleared = true;
+  }
+  const p = jwtPathFor(baseUrl);
+  let pExists = false;
+  try {
+    pExists = fs.existsSync(p);
+  } catch {
+    pExists = false;
+  }
+  if (pExists) {
     fs.unlinkSync(p);
     cleared = true;
   }
@@ -243,10 +296,14 @@ export function clearJwt(baseUrl = defaultBaseUrl()) {
   if (Object.prototype.hasOwnProperty.call(sessions, baseUrl)) {
     delete sessions[baseUrl];
     cleared = true;
-    ensureSecretsLayout();
-    fs.writeFileSync(sessionsMetaPath(), JSON.stringify(sessions, null, 2) + "\n", {
-      mode: 0o600,
-    });
+    try {
+      ensureSecretsLayout();
+      fs.writeFileSync(sessionsMetaPath(), JSON.stringify(sessions, null, 2) + "\n", {
+        mode: 0o600,
+      });
+    } catch (err) {
+      if (!isReadOnlyFs(err)) throw err;
+    }
   }
   return { cleared, baseUrl, jwt_path: p };
 }

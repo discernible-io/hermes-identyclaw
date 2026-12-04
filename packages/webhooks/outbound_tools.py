@@ -131,4 +131,5 @@ def register_tools(ctx) -> None:
             "required": ["url"],
         },
         check_fn=_hooks_available,
+        override=False,
     )

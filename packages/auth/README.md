@@ -71,7 +71,8 @@ a2a_agents:
     # omit auth:
 
 # .env
-# A2A_TRUSTED_PEERS=<passport_token_id>,...
+# A2A_PEER_TIERS=<tokenId>:stranger|acquaintance|trusted
+# A2A_TRUSTED_PEERS is a deprecated alias → trusted (not a conversation gate)
 # A2A_PUBLIC_URL=https://YOUR.PUBLIC.HOST
 ```
 
@@ -83,7 +84,17 @@ bash "$HERMES_HOME/plugins/identyclaw-auth/scripts/migrate-path-a-a2a.sh"
 
 `hermes plugins install` does **not** start a long-lived Node process by itself. Use
 `hermes identyclaw sidecar start`, session-start autostart (`IDENTYCLAW_SIDECAR_AUTOSTART`,
-default true), or the systemd user unit via `scripts/install-sidecar-unit.sh`.
+default **false**), or the systemd user unit via `scripts/install-sidecar-unit.sh`.
+
+Sidecar health is a socket check of `GET /health` (service `hermes-identyclaw-auth`). A pidfile is not liveness. Plugin and sidecar must agree on API `v1` (`POST /v1/login_server`); a skew returns `SIDECAR_VERSION_MISMATCH` instead of a 401 cascade. The pin is `sidecar-compat.lock.json`.
+
+```bash
+hermes identyclaw selftest
+```
+
+That command reports each leg: sidecar socket, API pin, HOLA mint, API verify, and the webhook gateway. A dead webhook listener is `WEBHOOK_GATEWAY_DOWN` and does not fail the auth/A2A verdict.
+
+Read-only secret mounts (`/opt/data/secrets` in some sandboxes): set `IDENTYCLAW_SIDECAR_TOKEN` and `NEAR_CREDENTIALS_FILE_PATH` (or `IDENTYCLAW_SECRETS_DIR` to a host mount). The sidecar returns `SECRETS_READONLY` instead of dying on `EROFS` when it cannot create a token.
 
 ### One-shot playbook
 
