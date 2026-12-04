@@ -148,16 +148,31 @@ def save_plugin_state(update: dict[str, Any]) -> Path:
     return path
 
 
+def normalize_sidecar_token(raw: str) -> str:
+    """Strip accidental shell/dotenv quoting so env and on-disk tokens match."""
+    token = (raw or "").strip()
+    if len(token) >= 2 and token[0] == token[-1] and token[0] in {'"', "'"}:
+        token = token[1:-1].strip()
+    return token
+
+
 def load_or_create_sidecar_token() -> str:
     """Per-install bearer token for the localhost sidecar (0600 on disk)."""
-    env = (os.getenv("IDENTYCLAW_SIDECAR_TOKEN") or "").strip()
+    env = normalize_sidecar_token(os.getenv("IDENTYCLAW_SIDECAR_TOKEN") or "")
     if env:
         return env
     path = sidecar_token_path()
     try:
         if path.is_file():
-            existing = path.read_text(encoding="utf-8").strip()
+            raw = path.read_text(encoding="utf-8")
+            existing = normalize_sidecar_token(raw)
             if existing:
+                if raw.strip() != existing:
+                    try:
+                        path.write_text(f"{existing}\n", encoding="utf-8")
+                        os.chmod(path, 0o600)
+                    except OSError:
+                        pass
                 return existing
     except OSError:
         pass

@@ -41,14 +41,22 @@ def _hermes_home() -> Path:
     return (Path.home() / ".hermes").resolve()
 
 
+def _normalize_sidecar_token(raw: str) -> str:
+    """Strip accidental shell/dotenv quoting so env and on-disk tokens match."""
+    token = (raw or "").strip()
+    if len(token) >= 2 and token[0] == token[-1] and token[0] in {'"', "'"}:
+        token = token[1:-1].strip()
+    return token
+
+
 def sidecar_token() -> str:
-    env = (os.getenv("IDENTYCLAW_SIDECAR_TOKEN") or "").strip()
+    env = _normalize_sidecar_token(os.getenv("IDENTYCLAW_SIDECAR_TOKEN") or "")
     if env:
         return env
     path = _hermes_home() / "secrets" / "identyclaw" / "sidecar-token"
     try:
         if path.is_file():
-            return path.read_text(encoding="utf-8").strip()
+            return _normalize_sidecar_token(path.read_text(encoding="utf-8"))
     except OSError:
         pass
     return ""

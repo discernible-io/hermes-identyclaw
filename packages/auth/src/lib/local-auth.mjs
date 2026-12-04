@@ -13,16 +13,46 @@ export function sidecarTokenPath() {
   return path.join(identyclawSecretsDir(), "sidecar-token");
 }
 
+/**
+ * Strip accidental shell/dotenv quoting. A token file written as
+ * ``"_raw_"`` (quotes included) will not match ``IDENTYCLAW_SIDECAR_TOKEN``
+ * after dotenv unquotes the env value — every Passport route then 401s.
+ */
+export function normalizeSidecarToken(raw) {
+  let token = String(raw || "").trim();
+  if (
+    (token.startsWith('"') && token.endsWith('"')) ||
+    (token.startsWith("'") && token.endsWith("'"))
+  ) {
+    token = token.slice(1, -1).trim();
+  }
+  return token;
+}
+
 /** Load or create a per-install random bearer token (0600). */
 export function loadOrCreateSidecarToken({ tokenPath = sidecarTokenPath() } = {}) {
-  const fromEnv = (process.env.IDENTYCLAW_SIDECAR_TOKEN || "").trim();
+  const fromEnv = normalizeSidecarToken(process.env.IDENTYCLAW_SIDECAR_TOKEN || "");
   if (fromEnv) return fromEnv;
 
   ensureSecretsLayout();
   try {
     if (fs.existsSync(tokenPath)) {
-      const existing = fs.readFileSync(tokenPath, "utf8").trim();
-      if (existing) return existing;
+      const existing = normalizeSidecarToken(fs.readFileSync(tokenPath, "utf8"));
+      if (existing) {
+        // Self-heal a quoted on-disk token so env and file stay aligned.
+        if (fs.readFileSync(tokenPath, "utf8").trim() !== existing) {
+          try {
+            fs.writeFileSync(tokenPath, `${existing}\n`, {
+              encoding: "utf8",
+              mode: 0o600,
+            });
+            fs.chmodSync(tokenPath, 0o600);
+          } catch {
+            /* best-effort rewrite */
+          }
+        }
+        return existing;
+      }
     }
   } catch {
     /* recreate below */

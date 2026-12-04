@@ -57,6 +57,17 @@ function authHeaders(token, extra = {}) {
   };
 }
 
+
+describe("normalizeSidecarToken", () => {
+  it("strips surrounding shell quotes from env-shaped values", async () => {
+    const { normalizeSidecarToken } = await import("../src/lib/local-auth.mjs");
+    assert.equal(normalizeSidecarToken('"abc"'), "abc");
+    assert.equal(normalizeSidecarToken("'abc'"), "abc");
+    assert.equal(normalizeSidecarToken("abc"), "abc");
+    assert.equal(normalizeSidecarToken('  "abc" \n'), "abc");
+  });
+});
+
 describe("auth sidecar HTTP surface", () => {
   it("serves /health on localhost without credentials", async () => {
     const svc = createAuthServer({ host: "127.0.0.1", port: 0, token: "test-token" });

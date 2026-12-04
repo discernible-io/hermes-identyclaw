@@ -48,6 +48,10 @@ hermes plugins install /path/to/hermes-identyclaw/packages/auth --enable
 
 Each package has its own `plugin.yaml` version. Catalog pins the monorepo **git SHA** plus `subdir`.
 
+## Backlog
+
+Open work (including Passport for OpenClaw / Muse / other agents): [`TODO.md`](TODO.md).
+
 ## Deprecated standalone repos
 
 These repositories are **archived** — use this monorepo (or the catalog names above):
