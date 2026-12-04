@@ -37,7 +37,9 @@ Manual reprint: `hermes identyclaw enroll`.
 `hermes identyclaw enroll`. Ignore other `*.json` files in that directory
 (leftovers from prior installs); minting to the wrong key wastes the Passport.
 
-Optional docs MCP: `hermes mcp add IdentyClawDocs --url https://api.identyclaw.com/mcp`
+Optional **docs/verify MCP** (Hermes *consumes* it; this plugin does **not** host
+an identity MCP):  
+`hermes mcp add IdentyClawDocs --url https://api.identyclaw.com/mcp`
 
 ### Peer stack (A2A + signed `/hooks/*`) — Path A
 
@@ -104,28 +106,41 @@ bash "$HERMES_HOME/plugins/identyclaw-auth/scripts/install-stock-hermes.sh" \
 | `hermes identyclaw request METHOD /api/path` | Bearer-injected API call |
 | `hermes identyclaw create_hola` / `verify_hola` | HOLA handshake (`@rodit/hola-client` / `@rodit/verify-hola`) |
 | `hermes identyclaw hash_file` | SHA-256 content hash (`raw` \| `jcs`) |
-| `hermes identyclaw sign_file` | Detached file-sign via `@rodit/sign-file` |
+| `hermes identyclaw fetch_timestamp` | API quorum timestamp (`holanonce16ts` or `sign-hash`) |
+| `hermes identyclaw sign_file` | Detached file-sign via `@rodit/sign-file` (`--claim`, `--use-sign-hash`) |
+| `hermes identyclaw witness_hash` | Witness package (`claim.type=witness` + sign-hash) |
 | `hermes identyclaw verify_file` | Verify via `@rodit/verify-signature` (+ optional `--rpc`) |
 | `hermes identyclaw install-deps` | `npm ci` + auto-create NEAR account if missing |
 | `hermes identyclaw sidecar start\|stop\|status\|ensure` | Sidecar lifecycle |
 
 ### File hashing & signing
 
-Agent signs **locally** via npm `@rodit/sign-file` after `GET /api/holanonce16ts`
-(HMAC `noncetsHex`; optional `blockHash` + `apiChallenge`). Verification uses
-`@rodit/verify-signature`. Host login uses `@rodit/rodit-auth-be` `login_server`
-(see `session.mjs` for Hermes JWT disk cache only). Addressee is agent-chosen and
-embedded in the envelope. Profile: `identyclaw.filesign.v1` (not X.509 / AdES).
+Agent signs **locally** via npm `@rodit/sign-file` after an API watermark:
+
+- **Authorship (default):** `GET /api/holanonce16ts` (HMAC `noncetsHex`; optional
+  `blockHash` + `apiChallenge`)
+- **Witness / content-bound:** `POST /api/filesign/sign-hash` (`--use-sign-hash`
+  or `claim=witness` / `witness_hash`) — same fields plus optional
+  `apiHashChallenge`
+
+`fetch_timestamp` returns watermark material only (no agent signature).
+Verification uses `@rodit/verify-signature`. Host login uses
+`@rodit/rodit-auth-be` `login_server` (see `session.mjs` for Hermes JWT disk
+cache only). Addressee is agent-chosen and embedded in the envelope. Profile:
+`identyclaw.filesign.v1` (not X.509 / AdES).
 
 ```bash
 hermes identyclaw hash_file --path ./report.bin
+hermes identyclaw fetch_timestamp
+hermes identyclaw fetch_timestamp --hash "$(jq -r .hash <<<"$(hermes identyclaw hash_file --path ./report.bin)")"
 hermes identyclaw sign_file --path ./report.bin --addressee PEERTOKENID --out report.sig.json
+hermes identyclaw witness_hash --path ./report.bin --addressee PEERTOKENID --out report.witness.json
 hermes identyclaw verify_file --path ./report.bin --sig report.sig.json
 # Optional NEAR Passport key + tip binding:
 # hermes identyclaw verify_file --path ./report.bin --sig report.sig.json --rpc
 ```
 
-Signing refuses when holanonce omits `blockHash` unless
+Signing refuses when the watermark omits `blockHash` unless
 `IDENTYCLAW_FILESIGN_ALLOW_LEGACY=1` or `--allow-legacy` (dev only).
 
 Direct Node entrypoints still work for debugging:
@@ -148,7 +163,9 @@ NEAR_CREDENTIALS_FILE_PATH=/path/to/near.json node bin/sidecar.mjs --port 9910
 | POST | `/v1/authenticate_webhook` | Ed25519 webhook verify |
 | GET/POST | `/api/login/timestamp`, `/api/login` | peer inbound login |
 | POST | `/v1/hash_file` | `{ path, mode? }` → SHA-256 |
-| POST | `/v1/sign_file` | path/hash + addressee → detached package (local sign) |
+| POST | `/v1/fetch_timestamp` | `{ hash? }` → holanonce16ts or sign-hash watermark |
+| POST | `/v1/sign_file` | path/hash + addressee (+ claim / useSignHash) → package |
+| POST | `/v1/witness_hash` | path/hash + addressee → witness package |
 | POST | `/v1/verify_file` | path/hash + package → machine + human report |
 
 Binds **127.0.0.1** only. Never prints full JWTs from the CLI.

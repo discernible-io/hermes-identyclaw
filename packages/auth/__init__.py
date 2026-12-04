@@ -36,7 +36,9 @@ def register(ctx) -> None:
         ("identyclaw_create_hola", schemas.CREATE_HOLA, tools.identyclaw_create_hola),
         ("identyclaw_verify_hola", schemas.VERIFY_HOLA, tools.identyclaw_verify_hola),
         ("identyclaw_hash_file", schemas.HASH_FILE, tools.identyclaw_hash_file),
+        ("identyclaw_fetch_timestamp", schemas.FETCH_TIMESTAMP, tools.identyclaw_fetch_timestamp),
         ("identyclaw_sign_file", schemas.SIGN_FILE, tools.identyclaw_sign_file),
+        ("identyclaw_witness_hash", schemas.WITNESS_HASH, tools.identyclaw_witness_hash),
         ("identyclaw_verify_file", schemas.VERIFY_FILE, tools.identyclaw_verify_file),
         ("identyclaw_sidecar_status", schemas.SIDECAR_STATUS, tools.identyclaw_sidecar_status),
     )

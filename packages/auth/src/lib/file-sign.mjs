@@ -25,16 +25,21 @@ function loadVerifyRpc() {
 export const FILESIGN_PROFILE = signPkg.FILESIGN_PROFILE;
 export const HASH_ALG = signPkg.HASH_ALG;
 export const MODES = signPkg.MODES;
+export const CLAIM_TYPES = signPkg.CLAIM_TYPES;
 
 export const canonicalize = signPkg.canonicalize;
 export const parseCanonicalJson = signPkg.parseCanonicalJson;
 export const normalizeMode = signPkg.normalizeMode;
+export const normalizeClaim = signPkg.normalizeClaim;
+export const effectiveClaimType = signPkg.effectiveClaimType;
 export const validateSha256Hex = signPkg.validateSha256Hex;
 export const buildEnvelope = signPkg.buildEnvelope;
 export const envelopeSigningBytes = signPkg.envelopeSigningBytes;
 export const signEnvelope = signPkg.signEnvelope;
 export const apiChallengeMessage = signPkg.apiChallengeMessage;
+export const apiHashChallengeMessage = signPkg.apiHashChallengeMessage;
 export const hashFile = signPkg.hashFile;
+export const fetchSignHash = signPkg.fetchSignHash;
 
 export const verifyPackage = verifyPkg.verifyPackage;
 export const verifyApiChallenge = verifyPkg.verifyApiChallenge;
@@ -76,7 +81,49 @@ export async function fetchHolanonce({
 }
 
 /**
+ * Procure API timestamp / watermark material.
+ *
+ * - No hash → GET /api/holanonce16ts (quorum timestamp + nonce; optional tip/apiChallenge)
+ * - With hash → POST /api/filesign/sign-hash (same + optional apiHashChallenge for WITNESS)
+ *
+ * Does not agent-sign; use signFile / witnessFile for a detached package.
+ */
+export async function fetchTimestamp({
+  hash = null,
+  baseUrl = defaultBaseUrl(),
+  credentialsPath = null,
+} = {}) {
+  const { jwt, roditId } = await ensureJwtAndRoditId({
+    baseUrl,
+    credentialsPath,
+  });
+  if (hash) {
+    const digest = validateSha256Hex(hash);
+    const watermark = await signPkg.fetchSignHash({
+      baseUrl,
+      jwt,
+      hash: digest,
+    });
+    return {
+      ok: true,
+      source: "sign-hash",
+      roditId,
+      hash: digest,
+      watermark,
+    };
+  }
+  const watermark = await signPkg.fetchHolanonce({ baseUrl, jwt });
+  return {
+    ok: true,
+    source: "holanonce16ts",
+    roditId,
+    watermark,
+  };
+}
+
+/**
  * High-level sign with Hermes credentials + session cache.
+ * Pass claim:{type:'witness'} or useSignHash:true to mint via POST /api/filesign/sign-hash.
  */
 export async function signFile({
   path: filePath = null,
@@ -89,12 +136,21 @@ export async function signFile({
   mediaType = null,
   soleControl = true,
   allowLegacy = null,
+  useSignHash = false,
+  claim = null,
+  claimType = null,
+  claimStatement = null,
 } = {}) {
   const { jwt, roditId } = await ensureJwtAndRoditId({
     baseUrl,
     credentialsPath,
   });
   const creds = loadNearCredentials(credentialsPath);
+  let claimObj = claim;
+  if (!claimObj && claimType) {
+    claimObj = { type: String(claimType).trim().toLowerCase() };
+    if (claimStatement) claimObj.statement = String(claimStatement);
+  }
   return signPkg.signFile({
     path: filePath,
     hash: userHash,
@@ -108,6 +164,28 @@ export async function signFile({
     mediaType,
     soleControl,
     allowLegacy,
+    useSignHash: !!useSignHash,
+    claim: claimObj,
+  });
+}
+
+/**
+ * WITNESS package: POST /api/filesign/sign-hash then local Ed25519 over the envelope.
+ */
+export async function witnessFile(opts = {}) {
+  const claim = opts.claim || {
+    type: "witness",
+    ...(opts.claimStatement
+      ? { statement: String(opts.claimStatement) }
+      : {}),
+  };
+  if (String(claim.type || "").toLowerCase() !== "witness") {
+    throw new Error("witnessFile requires claim.type=witness");
+  }
+  return signFile({
+    ...opts,
+    claim,
+    useSignHash: true,
   });
 }
 

@@ -24,7 +24,9 @@ metadata:
 # IdentyClaw (Hermes)
 
 **Base URL:** `https://api.identyclaw.com`  
-**Docs MCP:** `https://api.identyclaw.com/mcp` (`doc:skills`, `doc:reference:agent-frameworks`)
+**Docs MCP (optional consumer only):** `https://api.identyclaw.com/mcp`
+(`doc:skills`, `doc:reference:agent-frameworks`). Passport signing / timestamps
+go through this plugin’s tools + API — not an agent-side identity MCP.
 
 Hermes uses the **host login** path for API sessions (`hermes identyclaw` / `idcp`).
 Peer A2A and RODiT `/hooks/*` use the **auth sidecar** + platform plugins — do not
@@ -57,7 +59,9 @@ Prefer tools (`identyclaw_me`, …) or:
 | create_hola | `hermes identyclaw create_hola [--recipient MUNDO\|peerTokenId]` | HOLA string; **recipient: no spaces** (bare `token_id` only) |
 | verify_hola | `hermes identyclaw verify_hola --hola '…' [--expected MUNDO]` | verify JSON |
 | hash_file | `hermes identyclaw hash_file --path FILE [--mode raw\|jcs]` | SHA-256; jcs rejects non-canonical JSON |
-| sign_file | `hermes identyclaw sign_file (--path FILE \| --hash HEX) --addressee ID` | detached package; holanonce watermark; **sign local** |
+| fetch_timestamp | `hermes identyclaw fetch_timestamp [--hash HEX]` | API quorum time only (holanonce16ts or sign-hash); **no agent sig** |
+| sign_file | `hermes identyclaw sign_file (--path FILE \| --hash HEX) --addressee ID [--claim TYPE] [--use-sign-hash]` | detached package; default holanonce; **sign local** |
+| witness_hash | `hermes identyclaw witness_hash (--path FILE \| --hash HEX) --addressee ID` | `claim.type=witness` + sign-hash mint + local Ed25519 |
 | verify_file | `hermes identyclaw verify_file (--path FILE \| --hash HEX) --sig PKG [--rpc]` | `@rodit/verify-signature` + optional NEAR `--rpc`; human report |
 | sidecar | `hermes identyclaw sidecar status\|start\|stop` | peer-stack dependency |
 

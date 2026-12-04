@@ -116,6 +116,15 @@ def identyclaw_hash_file(args: dict, **kwargs) -> str:
     return _dumps(node_bridge.run_idcp(argv))
 
 
+def identyclaw_fetch_timestamp(args: dict, **kwargs) -> str:
+    argv = ["fetch_timestamp"]
+    if args.get("hash"):
+        argv.extend(["--hash", str(args["hash"])])
+    if args.get("base"):
+        argv.extend(["--base", str(args["base"])])
+    return _dumps(node_bridge.run_idcp(argv))
+
+
 def identyclaw_sign_file(args: dict, **kwargs) -> str:
     addressee = str(args.get("addressee") or "").strip()
     if not addressee:
@@ -136,6 +145,41 @@ def identyclaw_sign_file(args: dict, **kwargs) -> str:
         argv.extend(["--hash", str(digest)])
     if args.get("mode"):
         argv.extend(["--mode", str(args["mode"])])
+    if args.get("claim"):
+        argv.extend(["--claim", str(args["claim"])])
+    if args.get("claim_statement"):
+        argv.extend(["--claim-statement", str(args["claim_statement"])])
+    if args.get("use_sign_hash"):
+        argv.append("--use-sign-hash")
+    if args.get("base"):
+        argv.extend(["--base", str(args["base"])])
+    if args.get("allow_legacy"):
+        argv.append("--allow-legacy")
+    return _dumps(node_bridge.run_idcp(argv))
+
+
+def identyclaw_witness_hash(args: dict, **kwargs) -> str:
+    addressee = str(args.get("addressee") or "").strip()
+    if not addressee:
+        return _dumps({"ok": False, "error": "addressee is required"})
+    path = args.get("path")
+    digest = args.get("hash")
+    if bool(path) == bool(digest):
+        return _dumps(
+            {
+                "ok": False,
+                "error": "provide exactly one of path or hash",
+            }
+        )
+    argv = ["witness_hash", "--addressee", addressee]
+    if path:
+        argv.extend(["--path", str(path)])
+    if digest:
+        argv.extend(["--hash", str(digest)])
+    if args.get("mode"):
+        argv.extend(["--mode", str(args["mode"])])
+    if args.get("claim_statement"):
+        argv.extend(["--claim-statement", str(args["claim_statement"])])
     if args.get("base"):
         argv.extend(["--base", str(args["base"])])
     if args.get("allow_legacy"):

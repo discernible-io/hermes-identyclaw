@@ -10,6 +10,7 @@ Canonical platform backlog (holanonce watermark ops, key@time, LTV): [idclawserv
 ## Shipped (do not re-open)
 
 - Local hash / sign / verify (`identyclaw_hash_file`, `identyclaw_sign_file`, `identyclaw_verify_file` + CLI + sidecar)
+- Timestamp / witness (`identyclaw_fetch_timestamp`, `identyclaw_witness_hash`; sign_file `--claim` / `--use-sign-hash`)
 - Holanonce consume (`blockHash`, `noncetsHex`, optional `apiChallenge`); fail-closed without tip unless allow-legacy
 - Offline `apiChallenge` + thin HMAC/api-pubkey wire in verify
 - Detached JCS package; no private key on API; HOLA wire/checksums untouched

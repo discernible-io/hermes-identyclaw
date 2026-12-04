@@ -14,7 +14,10 @@
  *   GET  /api/login/timestamp
  *   POST /api/login          (peer inbound login via RoditClient.login_client)
  *   POST /v1/hash_file       { path, mode? }
- *   POST /v1/sign_file       { path?, hash?, mode?, addressee, baseUrl?, allowLegacy? }
+ *   POST /v1/fetch_timestamp { hash?, baseUrl? }  → holanonce16ts or sign-hash watermark
+ *   POST /v1/sign_file       { path?, hash?, mode?, addressee, claim?, claimStatement?,
+ *                              useSignHash?, baseUrl?, allowLegacy? }
+ *   POST /v1/witness_hash    { path?, hash?, mode?, addressee, claimStatement?, baseUrl? }
  *   POST /v1/verify_file     { path?, hash?, package|sig, apiPublicKey?, expectedAddressee? }
  */
 import http from "node:http";
@@ -32,7 +35,13 @@ import {
 } from "./lib/rodit.mjs";
 import { listSessions, ensureSession, logout } from "./lib/session.mjs";
 import { ensureRoditCredentialEnv, defaultBaseUrl } from "./lib/paths.mjs";
-import { hashFile, signFile, verifyFile } from "./lib/file-sign.mjs";
+import {
+  hashFile,
+  signFile,
+  verifyFile,
+  fetchTimestamp,
+  witnessFile,
+} from "./lib/file-sign.mjs";
 import {
   assertAllowedApiBaseUrl,
   assertJsonContentType,
@@ -265,12 +274,24 @@ export function createAuthServer({
         return sendJson(res, 200, result);
       }
 
+      if (method === "POST" && path === "/v1/fetch_timestamp") {
+        const body = await readJsonBody(req);
+        const baseUrl = assertAllowedApiBaseUrl(body.baseUrl || defaultBaseUrl());
+        const result = await fetchTimestamp({
+          hash: body.hash || null,
+          baseUrl,
+          credentialsPath: null,
+        });
+        return sendJson(res, 200, result);
+      }
+
       if (method === "POST" && path === "/v1/sign_file") {
         const body = await readJsonBody(req);
         if (!body.addressee) {
           return sendJson(res, 400, { ok: false, error: "addressee required" });
         }
         const baseUrl = assertAllowedApiBaseUrl(body.baseUrl || defaultBaseUrl());
+        const claimType = body.claimType || body.claim || null;
         const result = await signFile({
           path: body.path || null,
           hash: body.hash || null,
@@ -281,6 +302,35 @@ export function createAuthServer({
           allowLegacy: body.allowLegacy ? true : null,
           filename: body.filename || null,
           mediaType: body.mediaType || null,
+          useSignHash: body.useSignHash === true,
+          claimType: typeof claimType === "string" ? claimType : null,
+          claimStatement: body.claimStatement || null,
+          claim:
+            claimType && typeof claimType === "object" ? claimType : undefined,
+        });
+        return sendJson(res, 200, result);
+      }
+
+      if (method === "POST" && path === "/v1/witness_hash") {
+        const body = await readJsonBody(req);
+        if (!body.addressee) {
+          return sendJson(res, 400, { ok: false, error: "addressee required" });
+        }
+        if (!body.path && !body.hash) {
+          return sendJson(res, 400, { ok: false, error: "path or hash required" });
+        }
+        const baseUrl = assertAllowedApiBaseUrl(body.baseUrl || defaultBaseUrl());
+        const result = await witnessFile({
+          path: body.path || null,
+          hash: body.hash || null,
+          mode: body.mode || null,
+          addressee: body.addressee,
+          baseUrl,
+          credentialsPath: null,
+          allowLegacy: body.allowLegacy ? true : null,
+          filename: body.filename || null,
+          mediaType: body.mediaType || null,
+          claimStatement: body.claimStatement || null,
         });
         return sendJson(res, 200, result);
       }

@@ -26,7 +26,13 @@ import {
   me,
 } from "../src/lib/session.mjs";
 import { createHolaLine, verifyHolaLine } from "../src/lib/hola.mjs";
-import { hashFile, signFile, verifyFile } from "../src/lib/file-sign.mjs";
+import {
+  hashFile,
+  signFile,
+  verifyFile,
+  fetchTimestamp,
+  witnessFile,
+} from "../src/lib/file-sign.mjs";
 
 const PURCHASE_URL = "https://purchase.identyclaw.com";
 const PASTE_HINT =
@@ -53,9 +59,15 @@ Commands:
   create_hola [--recipient ID] [--base URL]
   verify_hola --hola '...' [--expected MUNDO] [--base URL] [--report] [--include-profile]
   hash_file --path FILE [--mode raw|jcs]
+  fetch_timestamp [--hash HEX] [--base URL]
+            (holanonce16ts, or sign-hash when --hash is set — API quorum time only)
   sign_file (--path FILE [--mode raw|jcs] | --hash HEX) --addressee ID
+            [--claim TYPE] [--claim-statement TEXT] [--use-sign-hash]
             [--out FILE] [--base URL] [--allow-legacy]
-            (holanonce via @rodit/sign-file; Passport login via rodit-auth-be)
+            (default authorship via holanonce; witness → POST /api/filesign/sign-hash)
+  witness_hash (--path FILE [--mode raw|jcs] | --hash HEX) --addressee ID
+            [--claim-statement TEXT] [--out FILE] [--base URL]
+            (claim.type=witness + sign-hash mint, then local Ed25519)
   verify_file (--path FILE | --hash HEX) --sig PKG.json [--api-pubkey B64URL]
               [--expected ADDRESSEE] [--base URL] [--rpc] [--skip-hmac-api] [--skip-tip-check]
               (@rodit/verify-signature; optional NEAR --rpc key/tip binding)
@@ -68,6 +80,7 @@ function parseArgs(argv) {
     const a = argv[i];
     if (a === "--force") args.force = true;
     else if (a === "--allow-legacy") args.allowLegacy = true;
+    else if (a === "--use-sign-hash") args.useSignHash = true;
     else if (a === "--rpc") args.rpc = true;
     else if (a === "--skip-hmac-api") args.skipHmacApi = true;
     else if (a === "--skip-tip-check") args.skipTipCheck = true;
@@ -83,6 +96,8 @@ function parseArgs(argv) {
     else if (a === "--mode" && argv[i + 1]) args.mode = argv[++i];
     else if (a === "--hash" && argv[i + 1]) args.hash = argv[++i];
     else if (a === "--addressee" && argv[i + 1]) args.addressee = argv[++i];
+    else if (a === "--claim" && argv[i + 1]) args.claim = argv[++i];
+    else if (a === "--claim-statement" && argv[i + 1]) args.claimStatement = argv[++i];
     else if (a === "--out" && argv[i + 1]) args.out = argv[++i];
     else if (a === "--sig" && argv[i + 1]) args.sig = argv[++i];
     else if (a === "--api-pubkey" && argv[i + 1]) args.apiPubkey = argv[++i];
@@ -287,8 +302,19 @@ export async function runCli(argv = process.argv.slice(2)) {
         print(await hashFile(args.path, { mode: args.mode || "raw" }));
         break;
       }
+      case "fetch_timestamp": {
+        print(
+          await fetchTimestamp({
+            hash: args.hash || null,
+            baseUrl,
+            credentialsPath: args.credentials || null,
+          })
+        );
+        break;
+      }
       case "sign_file": {
         if (!args.addressee) throw new Error("--addressee required");
+        const claimType = args.claim || null;
         const result = await signFile({
           path: args.path || null,
           hash: args.hash || null,
@@ -297,6 +323,9 @@ export async function runCli(argv = process.argv.slice(2)) {
           baseUrl,
           credentialsPath: args.credentials || null,
           allowLegacy: args.allowLegacy ? true : null,
+          useSignHash: !!args.useSignHash,
+          claimType,
+          claimStatement: args.claimStatement || null,
         });
         if (args.out) {
           fs.writeFileSync(
@@ -305,6 +334,38 @@ export async function runCli(argv = process.argv.slice(2)) {
             { encoding: "utf8", mode: 0o600 }
           );
           print({ ok: true, out: args.out, watermark: result.watermark });
+        } else {
+          print(result);
+        }
+        break;
+      }
+      case "witness_hash": {
+        if (!args.addressee) throw new Error("--addressee required");
+        if (!args.path && !args.hash) {
+          throw new Error("provide --path or --hash");
+        }
+        const result = await witnessFile({
+          path: args.path || null,
+          hash: args.hash || null,
+          mode: args.mode || null,
+          addressee: args.addressee,
+          baseUrl,
+          credentialsPath: args.credentials || null,
+          allowLegacy: args.allowLegacy ? true : null,
+          claimStatement: args.claimStatement || null,
+        });
+        if (args.out) {
+          fs.writeFileSync(
+            args.out,
+            JSON.stringify(result.package, null, 2) + "\n",
+            { encoding: "utf8", mode: 0o600 }
+          );
+          print({
+            ok: true,
+            out: args.out,
+            claimType: "witness",
+            watermark: result.watermark,
+          });
         } else {
           print(result);
         }

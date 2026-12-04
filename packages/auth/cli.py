@@ -74,14 +74,44 @@ def _setup_argparse(subparser) -> None:
     p_hf.add_argument("--path", required=True)
     p_hf.add_argument("--mode", default=None, choices=["raw", "jcs"])
 
+    p_ts = subs.add_parser(
+        "fetch_timestamp",
+        help="Procure API quorum timestamp (holanonce16ts or sign-hash)",
+    )
+    p_ts.add_argument(
+        "--hash",
+        default=None,
+        help="SHA-256 hex → POST /api/filesign/sign-hash; omit → GET holanonce16ts",
+    )
+    p_ts.add_argument("--base", default=None)
+    p_ts.add_argument("--credentials", default=None)
+
     p_sf = subs.add_parser(
         "sign_file",
-        help="Detached file-sign (local Ed25519 + holanonce watermark)",
+        help="Detached file-sign (local Ed25519 + API watermark)",
     )
     p_sf.add_argument("--path", default=None)
     p_sf.add_argument("--hash", default=None, help="User-supplied SHA-256 hex (prehash)")
     p_sf.add_argument("--mode", default=None, choices=["raw", "jcs", "prehash"])
     p_sf.add_argument("--addressee", required=True)
+    p_sf.add_argument(
+        "--claim",
+        default=None,
+        choices=["authorship", "witness", "declaration", "approval", "receipt"],
+        help="Claim type (witness forces sign-hash mint)",
+    )
+    p_sf.add_argument(
+        "--claim-statement",
+        default=None,
+        dest="claim_statement",
+        help="Optional claim.statement text",
+    )
+    p_sf.add_argument(
+        "--use-sign-hash",
+        action="store_true",
+        dest="use_sign_hash",
+        help="Mint watermark via POST /api/filesign/sign-hash",
+    )
     p_sf.add_argument("--out", default=None, help="Write package JSON to path")
     p_sf.add_argument("--base", default=None)
     p_sf.add_argument("--credentials", default=None)
@@ -89,6 +119,29 @@ def _setup_argparse(subparser) -> None:
         "--allow-legacy",
         action="store_true",
         help="Allow sign when holanonce omits blockHash",
+    )
+
+    p_wh = subs.add_parser(
+        "witness_hash",
+        help="Witness attestation (claim.type=witness + sign-hash + local Ed25519)",
+    )
+    p_wh.add_argument("--path", default=None)
+    p_wh.add_argument("--hash", default=None, help="User-supplied SHA-256 hex (prehash)")
+    p_wh.add_argument("--mode", default=None, choices=["raw", "jcs", "prehash"])
+    p_wh.add_argument("--addressee", required=True)
+    p_wh.add_argument(
+        "--claim-statement",
+        default=None,
+        dest="claim_statement",
+        help="Optional claim.statement text",
+    )
+    p_wh.add_argument("--out", default=None, help="Write package JSON to path")
+    p_wh.add_argument("--base", default=None)
+    p_wh.add_argument("--credentials", default=None)
+    p_wh.add_argument(
+        "--allow-legacy",
+        action="store_true",
+        help="Allow sign when watermark omits blockHash",
     )
 
     p_vf = subs.add_parser("verify_file", help="Verify detached file-sign package")
@@ -139,7 +192,8 @@ def _handle(args) -> None:
     if not cmd:
         print(
             "Usage: hermes identyclaw <enroll|ensure_session|logout|me|list_sessions|request|"
-            "create_hola|verify_hola|hash_file|sign_file|verify_file|install-deps|sidecar|status> …",
+            "create_hola|verify_hola|hash_file|fetch_timestamp|sign_file|witness_hash|"
+            "verify_file|install-deps|sidecar|status> …",
             file=sys.stderr,
         )
         sys.exit(2)
@@ -234,6 +288,13 @@ def _handle(args) -> None:
         argv.extend(["--path", args.path])
         if getattr(args, "mode", None):
             argv.extend(["--mode", args.mode])
+    elif cmd == "fetch_timestamp":
+        if getattr(args, "hash", None):
+            argv.extend(["--hash", args.hash])
+        if getattr(args, "base", None):
+            argv.extend(["--base", args.base])
+        if getattr(args, "credentials", None):
+            argv.extend(["--credentials", args.credentials])
     elif cmd == "sign_file":
         argv.extend(["--addressee", args.addressee])
         if getattr(args, "path", None):
@@ -242,6 +303,30 @@ def _handle(args) -> None:
             argv.extend(["--hash", args.hash])
         if getattr(args, "mode", None):
             argv.extend(["--mode", args.mode])
+        if getattr(args, "claim", None):
+            argv.extend(["--claim", args.claim])
+        if getattr(args, "claim_statement", None):
+            argv.extend(["--claim-statement", args.claim_statement])
+        if getattr(args, "use_sign_hash", False):
+            argv.append("--use-sign-hash")
+        if getattr(args, "out", None):
+            argv.extend(["--out", args.out])
+        if getattr(args, "base", None):
+            argv.extend(["--base", args.base])
+        if getattr(args, "credentials", None):
+            argv.extend(["--credentials", args.credentials])
+        if getattr(args, "allow_legacy", False):
+            argv.append("--allow-legacy")
+    elif cmd == "witness_hash":
+        argv.extend(["--addressee", args.addressee])
+        if getattr(args, "path", None):
+            argv.extend(["--path", args.path])
+        if getattr(args, "hash", None):
+            argv.extend(["--hash", args.hash])
+        if getattr(args, "mode", None):
+            argv.extend(["--mode", args.mode])
+        if getattr(args, "claim_statement", None):
+            argv.extend(["--claim-statement", args.claim_statement])
         if getattr(args, "out", None):
             argv.extend(["--out", args.out])
         if getattr(args, "base", None):

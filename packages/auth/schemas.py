@@ -220,14 +220,43 @@ HASH_FILE = {
     },
 }
 
+FETCH_TIMESTAMP = {
+    "name": "identyclaw_fetch_timestamp",
+    "description": (
+        "Procure IdentyClaw API quorum timestamp / watermark material only "
+        "(does not agent-sign). Without hash: GET /api/holanonce16ts. With "
+        "hash: POST /api/filesign/sign-hash (includes optional apiHashChallenge "
+        "for later WITNESS). Use identyclaw_sign_file / identyclaw_witness_hash "
+        "to produce a detached package."
+    ),
+    "parameters": {
+        "type": "object",
+        "properties": {
+            "hash": {
+                "type": "string",
+                "description": (
+                    "Optional SHA-256 hex (64 lowercase). When set, uses "
+                    "POST /api/filesign/sign-hash instead of holanonce16ts."
+                ),
+            },
+            "base": {
+                "type": "string",
+                "description": "API base URL override",
+            },
+        },
+        "required": [],
+    },
+}
+
 SIGN_FILE = {
     "name": "identyclaw_sign_file",
     "description": (
         "Detached file attestation (identyclaw.filesign.v1): ensure_session → "
-        "GET /api/holanonce16ts (timestamp, noncetsHex, optional blockHash + "
-        "apiChallenge) → hash or accept user hash → build envelope with "
-        "agent-chosen addressee → Ed25519 sign locally. Never sends private "
-        "keys or file bytes to the API. Provide path+mode OR hash (prehash)."
+        "API watermark (default GET /api/holanonce16ts; use_sign_hash or "
+        "claim=witness → POST /api/filesign/sign-hash) → hash or accept user "
+        "hash → envelope with agent-chosen addressee → Ed25519 sign locally. "
+        "Never sends private keys or file bytes to the API. Provide path+mode "
+        "OR hash (prehash)."
     ),
     "parameters": {
         "type": "object",
@@ -252,6 +281,31 @@ SIGN_FILE = {
                     "(not part of the API holanonce challenge)"
                 ),
             },
+            "claim": {
+                "type": "string",
+                "description": (
+                    "Claim type in the envelope. Default authorship. "
+                    "witness forces sign-hash mint + apiHashChallenge."
+                ),
+                "enum": [
+                    "authorship",
+                    "witness",
+                    "declaration",
+                    "approval",
+                    "receipt",
+                ],
+            },
+            "claim_statement": {
+                "type": "string",
+                "description": "Optional claim.statement text",
+            },
+            "use_sign_hash": {
+                "type": "boolean",
+                "description": (
+                    "Mint watermark via POST /api/filesign/sign-hash instead of "
+                    "GET /api/holanonce16ts"
+                ),
+            },
             "base": {
                 "type": "string",
                 "description": "API base URL override",
@@ -262,6 +316,51 @@ SIGN_FILE = {
                     "Allow sign when holanonce omits blockHash (legacy randomBytes). "
                     "Default false / env IDENTYCLAW_FILESIGN_ALLOW_LEGACY."
                 ),
+            },
+        },
+        "required": ["addressee"],
+    },
+}
+
+WITNESS_HASH = {
+    "name": "identyclaw_witness_hash",
+    "description": (
+        "WITNESS detached package: claim.type=witness → POST /api/filesign/sign-hash "
+        "(content-bound quorum watermark + apiHashChallenge) → local Ed25519. "
+        "Provide path+mode OR hash (prehash). Prefer this over sign_file when the "
+        "agent is attesting observation of a hash rather than authorship."
+    ),
+    "parameters": {
+        "type": "object",
+        "properties": {
+            "path": {
+                "type": "string",
+                "description": "File to hash and witness (mutually exclusive with hash)",
+            },
+            "mode": {
+                "type": "string",
+                "description": "raw|jcs with path; prehash when supplying hash",
+                "enum": ["raw", "jcs", "prehash"],
+            },
+            "hash": {
+                "type": "string",
+                "description": "User-supplied SHA-256 hex (64 lowercase); sets mode prehash",
+            },
+            "addressee": {
+                "type": "string",
+                "description": "Agent-chosen addressee embedded in the envelope",
+            },
+            "claim_statement": {
+                "type": "string",
+                "description": "Optional claim.statement text",
+            },
+            "base": {
+                "type": "string",
+                "description": "API base URL override",
+            },
+            "allow_legacy": {
+                "type": "boolean",
+                "description": "Allow sign when watermark omits blockHash",
             },
         },
         "required": ["addressee"],
