@@ -78,7 +78,9 @@ class HooksRequestHandler(BaseHTTPRequestHandler):
         try:
             from .sidecar_client import authenticate_webhook
 
-            hdrs = {k: v for k, v in self.headers.items()}
+            # Lowercase keys: the auth sidecar / RODiT SDK look up
+            # x-rodit-public-key etc. case-sensitively on the JSON map.
+            hdrs = {str(k).lower(): v for k, v in self.headers.items()}
             result = authenticate_webhook(
                 raw, signature, timestamp, headers=hdrs
             )

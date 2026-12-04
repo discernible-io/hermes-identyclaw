@@ -41,5 +41,8 @@ export {
   getServerClient,
   getClientClient,
   getAuthServices,
+  normalizeHttpHeaders,
+  extractWebhookSignerKey,
+  extractWebhookSessionId,
 } from "./rodit.mjs";
 export { createAuthServer } from "../server.mjs";

@@ -59,14 +59,49 @@ export function loadValidateJwt() {
   return validate_jwt_token_be;
 }
 
+/**
+ * Node's http.IncomingMessage lowercases header names; Python's
+ * BaseHTTPRequestHandler (and some proxies) preserve wire casing
+ * (``X-Rodit-Public-Key``). ``@rodit/rodit-auth-be`` ``headerValue`` only
+ * checks the lowercase key, so a title-case map looks like a missing signer
+ * and every inbound webhook 401s with MISSING_SIGNER_KEY.
+ */
+export function normalizeHttpHeaders(headers) {
+  if (!headers || typeof headers !== "object") return {};
+  const out = {};
+  for (const [key, value] of Object.entries(headers)) {
+    if (key == null) continue;
+    out[String(key).toLowerCase()] = value;
+  }
+  return out;
+}
+
 export function extractWebhookSignerKey(headers, stateManager) {
   const { extractWebhookSignerKey: extract } = loadRoditAuthBe();
-  return extract(headers, stateManager);
+  const normalized = normalizeHttpHeaders(headers);
+  const resolution = extract(normalized);
+  if (resolution?.key?.trim()) {
+    return resolution;
+  }
+  // OpenClaw parity: fall back to a peer key learned from a prior login.
+  const peerKey =
+    typeof stateManager?.getPeerBase64urlJwkPublicKey === "function"
+      ? stateManager.getPeerBase64urlJwkPublicKey()?.trim()
+      : "";
+  if (peerKey) {
+    return {
+      key: peerKey,
+      source: "state_manager_peer",
+      implicitAccount: resolution?.implicitAccount || "",
+    };
+  }
+  return resolution;
 }
 
 export function extractWebhookSessionId(opts) {
   const { extractWebhookSessionId: extract } = loadRoditAuthBe();
-  return extract(opts);
+  const headers = normalizeHttpHeaders(opts?.headers);
+  return extract({ ...opts, headers });
 }
 
 /** Reset cached clients (tests only). */

@@ -1,7 +1,7 @@
 name: identyclaw-webhooks
 label: IdentyClaw Webhooks
 kind: platform
-version: 0.2.0
+version: 0.2.1
 description: >
   RODiT-signed webhook ingress on /hooks/wake and /hooks/agent (Ed25519 via
   auth sidecar). Separate from Hermes HMAC /webhooks/{route}. Provides

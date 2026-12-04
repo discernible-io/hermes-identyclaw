@@ -86,6 +86,29 @@ describe("normalizeSidecarToken", () => {
   });
 });
 
+describe("normalizeHttpHeaders / extractWebhookSignerKey", () => {
+  it("lowercases title-case RODiT headers so SDK lookup finds the signer", async () => {
+    const { normalizeHttpHeaders, extractWebhookSignerKey } = await import(
+      "../src/lib/rodit.mjs"
+    );
+    const implicit =
+      "684deb8e6e2ca51d4ec9cd47021f67507ae24dd4e15c52f64694c45d50165216";
+    const titleCase = {
+      "X-Signature": "dead",
+      "X-Timestamp": "1",
+      "X-Rodit-Implicit-Account": implicit,
+    };
+    const normalized = normalizeHttpHeaders(titleCase);
+    assert.equal(normalized["x-rodit-implicit-account"], implicit);
+    assert.equal(normalized["X-Rodit-Implicit-Account"], undefined);
+
+    const resolution = extractWebhookSignerKey(titleCase);
+    assert.ok(resolution?.key, "expected derived key from implicit account");
+    assert.equal(resolution.source, "implicit_account");
+    assert.equal(resolution.implicitAccount, implicit.toLowerCase());
+  });
+});
+
 describe("auth sidecar HTTP surface", () => {
   it("serves /health on localhost without credentials", async () => {
     const svc = createAuthServer({ host: "127.0.0.1", port: 0, token: "test-token" });
