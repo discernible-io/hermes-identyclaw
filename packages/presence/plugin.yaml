@@ -1,0 +1,28 @@
+name: identyclaw-presence
+label: IdentyClaw Presence
+version: 0.1.0
+manifest_version: 2
+api_version: 1
+description: >
+  Optional LiveKit / Anam agent-face presence for Hermes. Thin HTTP client to the
+  worker control plane (IDENTYCLAW_PRESENCE_CONTROL_URL). Face ≠ proof — QR/MFSK
+  codecs stay in identyclaw-auth. Never stores ANAM_* or LiveKit API secrets.
+  Monorepo: discernible-io/hermes-identyclaw (subdir packages/presence).
+author: Discernible IO
+license: MIT
+homepage: https://github.com/discernible-io/hermes-identyclaw
+tags: [identity, passport, presence, livekit, anam]
+provides_tools:
+  - identyclaw_presence_status
+  - identyclaw_presence_start
+  - identyclaw_presence_stop
+  - identyclaw_presence_speak
+requires_env: []
+optional_env:
+  - name: IDENTYCLAW_PRESENCE_CONTROL_URL
+    description: >
+      Base URL of the livekitworker-idc presence control plane
+      (start|stop|speak|status). Leave unset for the contract stub.
+      Anam / LiveKit secrets stay on the worker host — never set them here.
+    prompt: "Presence control plane URL (optional; leave blank for stub)"
+    password: false

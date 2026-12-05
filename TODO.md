@@ -1,6 +1,6 @@
 # hermes-identyclaw TODO
 
-**Last reviewed:** 2026-12-04  
+**Last reviewed:** 2026-12-05  
 **Scope:** Passport plugins for Hermes (this monorepo) and the **cross-runtime** plan so other agents (OpenClaw, Muse, …) use the same IdentyClaw Passport contracts.
 
 Hermes package detail (filesign): [`packages/auth/TODO.md`](packages/auth/TODO.md).
@@ -11,7 +11,9 @@ Hermes package detail (filesign): [`packages/auth/TODO.md`](packages/auth/TODO.m
 
 | Item | Notes |
 |------|--------|
-| Monorepo `packages/{auth,webhooks,a2a,common}` | Catalog subdir pins; standalone repos archived/deprecated |
+| Monorepo `packages/{auth,presence,webhooks,a2a,common}` | Catalog subdir pins; standalone repos archived/deprecated |
+| Auth **0.4.7** — presence surface removed (QR/MFSK stay) | Install `identyclaw-auth` alone → no `presence_*` tools |
+| Presence **0.1.0** — `identyclaw-presence` | Thin HTTP client; `optional_env` = `IDENTYCLAW_PRESENCE_CONTROL_URL` only |
 | Auth **0.4.1** — `fetch_timestamp` / `witness_hash` / sign-hash claims | API holanonce + `POST /api/filesign/sign-hash` |
 | A2A authn-open / authz-tiered | Default stranger; `A2A_PEER_TIERS`; `A2A_TRUSTED_PEERS` → trusted alias |
 | dedalo43 agents upgraded | `hermes` (Mateo) + `hermes-cornelius` on monorepo plugins + sidecars |
@@ -26,7 +28,8 @@ Hermes package detail (filesign): [`packages/auth/TODO.md`](packages/auth/TODO.m
 | Sidecar token quoting | `.env` `IDENTYCLAW_SIDECAR_TOKEN="…"` must not be copied **with quotes** into `secrets/identyclaw/sidecar-token`. Loaders now strip quotes (auth ≥ this commit). |
 | Same-host hairpin | Containers need `cornelius.dihola.io` / `mateovidal.dihola.io` → host gateway for TLS-valid peer login; public DNS to the WAN IP fails from inside the pod. `/etc/hosts` edits are ephemeral across recreate. |
 | Same-host webhooks | Hairpin makes the peer URL resolve private → RODiT `WEBHOOK_URL_BLOCKED` (SSRF guard). Use a non-hairpin path or external peer for webhook E2E. |
-| Presence tools → worker | When landed, Hermes presence tools call the **livekitworker-idc** control plane (`IDENTYCLAW_PRESENCE_CONTROL_URL`); see livekitworker [`TODO.md` item 14](../livekitworker-idc/TODO.md#agent-owned-livekit-presence) + [`docs/PRESENCE-CONTROL-PLANE.md`](../livekitworker-idc/docs/PRESENCE-CONTROL-PLANE.md). Do **not** put `ANAM_API_KEY` / LiveKit API secrets in auth. |
+| Presence package split | **Done (Hermes side).** Tools live in `packages/presence` (`identyclaw-presence`). Auth no longer registers presence. |
+| Presence tools → worker | **Partial.** Hermes client + contract stub shipped; real control-plane HTTP waits on livekitworker-idc [`TODO.md` item 14](../livekitworker-idc/TODO.md#agent-owned-livekit-presence) + [`docs/PRESENCE-CONTROL-PLANE.md`](../livekitworker-idc/docs/PRESENCE-CONTROL-PLANE.md). Secrets (`ANAM_*` / LiveKit API) stay on the worker host — never in Hermes auth or presence. |
 
 ## Open — Passport for other agents (cross-runtime)
 

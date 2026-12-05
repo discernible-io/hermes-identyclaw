@@ -268,9 +268,3 @@ def identyclaw_decode_mfsk(args: dict, **kwargs) -> str:
         argv.extend(["--sof-offset", str(args["sof_offset"])])
     return _dumps(node_bridge.run_idcp(argv))
 
-
-def identyclaw_presence_status(args: dict, **kwargs) -> str:
-    argv = ["presence_status"]
-    if args.get("control_url"):
-        argv.extend(["--control-url", str(args["control_url"])])
-    return _dumps(node_bridge.run_idcp(argv))

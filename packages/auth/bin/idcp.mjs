@@ -38,7 +38,6 @@ import {
   decodeQrPayload,
   encodeMfskPcm,
   decodeMfskPcm,
-  presenceStatus,
 } from "../src/lib/channel.mjs";
 
 const PURCHASE_URL = "https://purchase.identyclaw.com";
@@ -82,9 +81,9 @@ Commands:
   decode_qr --text '…' [--verify-origin URL]
   encode_mfsk --text '…' [--sample-rate N] [--out proof.wav]
   decode_mfsk (--pcm-base64 B64 | --wav proof.wav) [--sample-rate N] [--sof-offset N]
-  presence_status [--control-url URL]
               (QR/MFSK codecs via @rodit/hola-qr + @rodit/hola-mfsk; face ≠ proof)
               (WAV CLI also: npx hola-mfsk encode 'HOLA/…' proof.wav)
+              (LiveKit/Anam presence: install identyclaw-presence)
 `);
 }
 
@@ -125,7 +124,6 @@ function parseArgs(argv) {
     else if (a === "--pcm-base64" && argv[i + 1]) args.pcmBase64 = argv[++i];
     else if (a === "--wav" && argv[i + 1]) args.wav = argv[++i];
     else if (a === "--sof-offset" && argv[i + 1]) args.sofOffset = argv[++i];
-    else if (a === "--control-url" && argv[i + 1]) args.controlUrl = argv[++i];
     else if (a === "--help" || a === "-h") args.help = true;
     else args._.push(a);
   }
@@ -458,13 +456,6 @@ export async function runCli(argv = process.argv.slice(2)) {
             path: args.path || undefined,
             sampleRate: args.sampleRate || undefined,
             sofOffset: args.sofOffset,
-          })
-        );
-        break;
-      case "presence_status":
-        print(
-          presenceStatus({
-            controlUrl: args.controlUrl || undefined,
           })
         );
         break;

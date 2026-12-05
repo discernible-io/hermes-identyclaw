@@ -512,21 +512,3 @@ DECODE_MFSK = {
         "required": [],
     },
 }
-
-PRESENCE_STATUS = {
-    "name": "identyclaw_presence_status",
-    "description": (
-        "Presence control-plane status stub. Anam/LiveKit secrets stay on the worker — "
-        "never in this auth sidecar. Returns contract if IDENTYCLAW_PRESENCE_CONTROL_URL unset."
-    ),
-    "parameters": {
-        "type": "object",
-        "properties": {
-            "control_url": {
-                "type": "string",
-                "description": "Worker control plane base URL override",
-            },
-        },
-        "required": [],
-    },
-}

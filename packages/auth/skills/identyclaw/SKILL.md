@@ -9,16 +9,17 @@ description: >-
   mint on api.identyclaw.com. On Hermes, prefer `hermes identyclaw …` or the
   identyclaw_* tools (secrets under $HERMES_HOME/secrets/). Peer A2A/hooks need
   the auth sidecar on :9910 plus the A2A/webhook plugins.
-version: 1.7.0
+version: 1.7.1
 author: Discernible IO
 license: MIT
 compatibility: >-
   Hermes Agent plugin identyclaw-auth. Host helper: hermes identyclaw / idcp.
   Optional peer stack: identyclaw-a2a (>=0.2.0 Path A) + identyclaw-webhooks.
+  Optional LiveKit/Anam face: identyclaw-presence (not required for Passport).
 metadata:
   hermes:
     tags: [identity, hola, near, passport, api, enrollment, verification, rodit, a2a, webhooks, filesign]
-    related_skills: []
+    related_skills: [identyclaw-presence]
 ---
 
 # IdentyClaw (Hermes)
@@ -36,9 +37,10 @@ hand-roll Ed25519 or paste JWTs into chat.
 
 | Path | Role |
 |------|------|
-| Plugin `identyclaw-auth` | CLI + tools + skill + Node sidecar |
+| Plugin `identyclaw-auth` | CLI + tools + skill + Node sidecar (Passport core) |
 | Plugin `identyclaw-a2a` | Opt-in Passport A2A beside core (`identyclaw_a2a_*`) |
 | Plugin `identyclaw-webhooks` | Opt-in `/hooks/*` platform |
+| Plugin `identyclaw-presence` | Opt-in LiveKit/Anam agent-face (not required for Passport) |
 | `$HERMES_HOME/secrets/near-credentials/*.json` | NEAR key (one active) |
 | `$HERMES_HOME/secrets/near-credentials/.active` | Basename of the live key |
 | `$HERMES_HOME/secrets/identyclaw/jwt-*.txt` | Cached JWT per API host |
@@ -60,7 +62,6 @@ Prefer tools (`identyclaw_me`, …) or:
 | verify_hola | `hermes identyclaw verify_hola --hola '…' [--expected MUNDO]` | verify JSON |
 | encode_qr / decode_qr | `hermes identyclaw encode_qr --text '…'` / `decode_qr --text '…'` | QR PNG base64 / parse HOLA or `/o/{26}` offer — **not** possession proof |
 | encode_mfsk / decode_mfsk | `hermes identyclaw encode_mfsk --text '…' [--out proof.wav]` / `decode_mfsk --wav proof.wav` | 4-tone MFSK PCM/WAV (1800–2700 Hz @ 100 baud) — **not** Morse; same PHY as `hola-mfsk` WAV CLI |
-| presence_status | `hermes identyclaw presence_status` | Control-plane stub; Anam/LiveKit secrets stay on the worker |
 | hash_file | `hermes identyclaw hash_file --path FILE [--mode raw\|jcs]` | SHA-256; jcs rejects non-canonical JSON |
 | fetch_timestamp | `hermes identyclaw fetch_timestamp [--hash HEX]` | API quorum time only (holanonce16ts or sign-hash); **no agent sig** |
 | sign_file | `hermes identyclaw sign_file (--path FILE \| --hash HEX) --addressee ID [--claim TYPE] [--use-sign-hash]` | detached package; default holanonce; **sign local** |
@@ -111,7 +112,7 @@ Then:
 | **QR** | Phone camera / LiveKit `agent-qr` / wall display | Payload is HOLA deep link or short guest `qrUrl` (`/o/{26}` from `POST /api/hola/offer`). Then `verify_hola` or offer/take |
 | **MFSK (air)** | Same-room speaker↔mic when QR is awkward | 4-tone MFSK carries framed text (HOLA or short `HEY/…` challenge). Decode → `verify_hola` |
 
-**Face ≠ proof.** Anam / LiveKit `agent-face` is presentation only. Never treat a talking head as Passport possession. Do **not** put `ANAM_API_KEY` or LiveKit API secrets in this auth sidecar — presence ops call a worker control plane (`presence_status`).
+**Face ≠ proof.** Anam / LiveKit `agent-face` is presentation only. Never treat a talking head as Passport possession. Core Passport (`identyclaw-auth`) does **not** require LiveKit/Anam. Install optional plugin `identyclaw-presence` only if you want agent-face; that package is a thin HTTP client to `IDENTYCLAW_PRESENCE_CONTROL_URL` — never put `ANAM_API_KEY` or LiveKit API secrets in Hermes.
 
 ## Rules
 

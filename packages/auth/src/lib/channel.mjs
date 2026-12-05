@@ -229,29 +229,3 @@ export function decodeMfskPcm(args = {}) {
     wav: wavPath || undefined,
   };
 }
-
-/** Optional presence control-plane stub (worker owns Anam/LiveKit secrets). */
-export function presenceStatus(args = {}) {
-  const base = String(
-    args.controlUrl || process.env.IDENTYCLAW_PRESENCE_CONTROL_URL || ""
-  ).replace(/\/$/, "");
-  if (!base) {
-    return {
-      ok: false,
-      error:
-        "Presence control plane not configured (IDENTYCLAW_PRESENCE_CONTROL_URL). " +
-        "Do not put ANAM_API_KEY / LiveKit API secret in the auth sidecar.",
-      contract: {
-        tracks: ["agent-face", "agent-qr", "agent-audio"],
-        topic: "identyclaw.welcome",
-        ops: ["start", "stop", "speak", "status"],
-        proofSource: ["demo-oracle", "agent-hola"],
-      },
-    };
-  }
-  return {
-    ok: true,
-    controlUrl: base,
-    note: "Call presence_start|stop|speak|status against the worker control plane — secrets stay on the worker.",
-  };
-}

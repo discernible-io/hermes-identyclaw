@@ -39,7 +39,6 @@ def register(ctx) -> None:
         ("identyclaw_decode_qr", schemas.DECODE_QR, tools.identyclaw_decode_qr),
         ("identyclaw_encode_mfsk", schemas.ENCODE_MFSK, tools.identyclaw_encode_mfsk),
         ("identyclaw_decode_mfsk", schemas.DECODE_MFSK, tools.identyclaw_decode_mfsk),
-        ("identyclaw_presence_status", schemas.PRESENCE_STATUS, tools.identyclaw_presence_status),
         ("identyclaw_hash_file", schemas.HASH_FILE, tools.identyclaw_hash_file),
         ("identyclaw_fetch_timestamp", schemas.FETCH_TIMESTAMP, tools.identyclaw_fetch_timestamp),
         ("identyclaw_sign_file", schemas.SIGN_FILE, tools.identyclaw_sign_file),

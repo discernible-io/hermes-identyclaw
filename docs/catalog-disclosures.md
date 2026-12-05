@@ -11,6 +11,15 @@
 - Passport mint is human checkout at purchase.identyclaw.com
 - No telemetry
 
+## identyclaw-presence (`packages/presence`)
+
+- Optional beside `identyclaw-auth`; core Passport does **not** require it
+- Tools `identyclaw_presence_{status,start,stop,speak}` + CLI `hermes presence …`
+- Only optional env: `IDENTYCLAW_PRESENCE_CONTROL_URL` (worker control plane). Unset → contract stub
+- No Anam / LiveKit SDKs; never reads `ANAM_*` or LiveKit API secrets — those stay on livekitworker-idc
+- Face ≠ proof; QR/MFSK codecs remain in auth
+- No telemetry
+
 ## identyclaw-webhooks (`packages/webhooks`)
 
 - Depends on `identyclaw-auth` ≥0.4.0 + healthy sidecar

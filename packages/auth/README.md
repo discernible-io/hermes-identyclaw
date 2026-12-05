@@ -12,6 +12,7 @@ Peer packages (same monorepo):
 
 - [`packages/a2a`](../a2a) → catalog `identyclaw-a2a`
 - [`packages/webhooks`](../webhooks) → catalog `identyclaw-webhooks`
+- [`packages/presence`](../presence) → catalog `identyclaw-presence` (optional LiveKit/Anam face; not required for Passport)
 
 ## Prerequisites
 

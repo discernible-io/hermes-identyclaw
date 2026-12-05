@@ -1,0 +1,161 @@
+"""Hermes tools for LiveKit / Anam presence (HTTP client only)."""
+
+from __future__ import annotations
+
+import json
+from typing import Any, Optional
+
+try:
+    from . import client
+except ImportError:  # flat plugin / unittest path
+    import client  # type: ignore
+
+_TOOLSET = "identyclaw-presence"
+
+
+def _dumps(payload: dict[str, Any]) -> str:
+    return json.dumps(payload, indent=2)
+
+
+def _control_url_arg(args: dict) -> Optional[str]:
+    raw = args.get("control_url") or args.get("controlUrl")
+    if raw is None:
+        return None
+    text = str(raw).strip()
+    return text or None
+
+
+def _body_from_args(args: dict, *, include_text: bool = False) -> dict[str, Any]:
+    body: dict[str, Any] = {}
+    for key in ("proof_source", "proofSource", "token_id", "tokenId", "destinatary", "room"):
+        if args.get(key) is not None and str(args.get(key)).strip():
+            # Prefer camelCase for the worker contract.
+            camel = {
+                "proof_source": "proofSource",
+                "token_id": "tokenId",
+            }.get(key, key)
+            body[camel] = str(args[key]).strip()
+    if include_text:
+        text = args.get("text") or args.get("script") or args.get("message")
+        if text is not None and str(text).strip():
+            body["text"] = str(text).strip()
+    return body
+
+
+def identyclaw_presence_status(args: dict, **_: Any) -> str:
+    return _dumps(client.call_op("status", control_url=_control_url_arg(args)))
+
+
+def identyclaw_presence_start(args: dict, **_: Any) -> str:
+    return _dumps(
+        client.call_op(
+            "start",
+            control_url=_control_url_arg(args),
+            body=_body_from_args(args),
+        )
+    )
+
+
+def identyclaw_presence_stop(args: dict, **_: Any) -> str:
+    return _dumps(client.call_op("stop", control_url=_control_url_arg(args), body={}))
+
+
+def identyclaw_presence_speak(args: dict, **_: Any) -> str:
+    return _dumps(
+        client.call_op(
+            "speak",
+            control_url=_control_url_arg(args),
+            body=_body_from_args(args, include_text=True),
+        )
+    )
+
+
+_CONTROL_URL_PROP = {
+    "type": "string",
+    "description": "Worker control plane base URL override (else IDENTYCLAW_PRESENCE_CONTROL_URL)",
+}
+
+_STATUS_SCHEMA = {
+    "name": "identyclaw_presence_status",
+    "description": (
+        "Presence control-plane status. Returns the Face≠proof contract stub when "
+        "IDENTYCLAW_PRESENCE_CONTROL_URL is unset. Anam/LiveKit secrets stay on the worker."
+    ),
+    "parameters": {
+        "type": "object",
+        "properties": {"control_url": _CONTROL_URL_PROP},
+        "required": [],
+    },
+}
+
+_START_SCHEMA = {
+    "name": "identyclaw_presence_start",
+    "description": (
+        "Ask the worker control plane to start agent-face presence (join room / publish tracks). "
+        "Requires IDENTYCLAW_PRESENCE_CONTROL_URL. Secrets stay on the worker."
+    ),
+    "parameters": {
+        "type": "object",
+        "properties": {
+            "control_url": _CONTROL_URL_PROP,
+            "proof_source": {
+                "type": "string",
+                "description": "demo-oracle | agent-hola",
+            },
+            "token_id": {
+                "type": "string",
+                "description": "Optional Passport tokenId / destinatary for the room slot",
+            },
+            "room": {"type": "string", "description": "Optional LiveKit room name override"},
+        },
+        "required": [],
+    },
+}
+
+_STOP_SCHEMA = {
+    "name": "identyclaw_presence_stop",
+    "description": (
+        "Ask the worker control plane to stop presence (leave room / tear down Anam). "
+        "Requires IDENTYCLAW_PRESENCE_CONTROL_URL."
+    ),
+    "parameters": {
+        "type": "object",
+        "properties": {"control_url": _CONTROL_URL_PROP},
+        "required": [],
+    },
+}
+
+_SPEAK_SCHEMA = {
+    "name": "identyclaw_presence_speak",
+    "description": (
+        "Queue TTS / welcome speech on the worker presence plane. "
+        "Requires IDENTYCLAW_PRESENCE_CONTROL_URL. Face ≠ proof."
+    ),
+    "parameters": {
+        "type": "object",
+        "properties": {
+            "control_url": _CONTROL_URL_PROP,
+            "text": {
+                "type": "string",
+                "description": "Speech / welcome script text",
+            },
+        },
+        "required": [],
+    },
+}
+
+
+def register_tools(ctx) -> None:
+    for name, schema, handler in (
+        ("identyclaw_presence_status", _STATUS_SCHEMA, identyclaw_presence_status),
+        ("identyclaw_presence_start", _START_SCHEMA, identyclaw_presence_start),
+        ("identyclaw_presence_stop", _STOP_SCHEMA, identyclaw_presence_stop),
+        ("identyclaw_presence_speak", _SPEAK_SCHEMA, identyclaw_presence_speak),
+    ):
+        ctx.register_tool(
+            name=name,
+            toolset=_TOOLSET,
+            schema=schema,
+            handler=handler,
+            override=False,
+        )

@@ -111,12 +111,6 @@ def _setup_argparse(subparser) -> None:
     p_dm.add_argument("--sample-rate", dest="sample_rate", default=None)
     p_dm.add_argument("--sof-offset", dest="sof_offset", default=None)
 
-    p_ps = subs.add_parser(
-        "presence_status",
-        help="Presence control-plane stub (secrets stay on worker)",
-    )
-    p_ps.add_argument("--control-url", dest="control_url", default=None)
-
     p_hf = subs.add_parser("hash_file", help="SHA-256 hash a file (raw|jcs)")
     p_hf.add_argument("--path", required=True)
     p_hf.add_argument("--mode", default=None, choices=["raw", "jcs"])
@@ -246,7 +240,7 @@ def _handle(args) -> None:
     if not cmd:
         print(
             "Usage: hermes identyclaw <enroll|ensure_session|logout|me|list_sessions|request|"
-            "create_hola|verify_hola|encode_qr|decode_qr|encode_mfsk|decode_mfsk|presence_status|"
+            "create_hola|verify_hola|encode_qr|decode_qr|encode_mfsk|decode_mfsk|"
             "hash_file|fetch_timestamp|sign_file|witness_hash|"
             "verify_file|install-deps|sidecar|status|selftest> …",
             file=sys.stderr,
@@ -452,9 +446,6 @@ def _handle(args) -> None:
             argv.extend(["--sample-rate", str(args.sample_rate)])
         if getattr(args, "sof_offset", None):
             argv.extend(["--sof-offset", str(args.sof_offset)])
-    elif cmd == "presence_status":
-        if getattr(args, "control_url", None):
-            argv.extend(["--control-url", args.control_url])
     elif cmd in {"list_sessions"}:
         pass
     else:
