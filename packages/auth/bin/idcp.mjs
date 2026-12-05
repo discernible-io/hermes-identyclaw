@@ -33,6 +33,13 @@ import {
   fetchTimestamp,
   witnessFile,
 } from "../src/lib/file-sign.mjs";
+import {
+  encodeQrPayload,
+  decodeQrPayload,
+  encodeMfskPcm,
+  decodeMfskPcm,
+  presenceStatus,
+} from "../src/lib/channel.mjs";
 
 const PURCHASE_URL = "https://purchase.identyclaw.com";
 const PASTE_HINT =
@@ -71,6 +78,12 @@ Commands:
   verify_file (--path FILE | --hash HEX) --sig PKG.json [--api-pubkey B64URL]
               [--expected ADDRESSEE] [--base URL] [--rpc] [--skip-hmac-api] [--skip-tip-check]
               (@rodit/verify-signature; optional NEAR --rpc key/tip binding)
+  encode_qr --text '…' [--verify-origin URL] [--expect ID] [--destinatary PIN] [--width N]
+  decode_qr --text '…' [--verify-origin URL]
+  encode_mfsk --text '…' [--sample-rate N]
+  decode_mfsk --pcm-base64 B64 [--sample-rate N] [--sof-offset N]
+  presence_status [--control-url URL]
+              (QR/MFSK codecs via @rodit/hola-qr + @rodit/hola-mfsk; face ≠ proof)
 `);
 }
 
@@ -101,6 +114,16 @@ function parseArgs(argv) {
     else if (a === "--out" && argv[i + 1]) args.out = argv[++i];
     else if (a === "--sig" && argv[i + 1]) args.sig = argv[++i];
     else if (a === "--api-pubkey" && argv[i + 1]) args.apiPubkey = argv[++i];
+    else if (a === "--text" && argv[i + 1]) args.text = argv[++i];
+    else if (a === "--verify-origin" && argv[i + 1]) args.verifyOrigin = argv[++i];
+    else if (a === "--destinatary" && argv[i + 1]) args.destinatary = argv[++i];
+    else if (a === "--token-id" && argv[i + 1]) args.tokenId = argv[++i];
+    else if (a === "--width" && argv[i + 1]) args.width = argv[++i];
+    else if (a === "--height" && argv[i + 1]) args.height = argv[++i];
+    else if (a === "--sample-rate" && argv[i + 1]) args.sampleRate = argv[++i];
+    else if (a === "--pcm-base64" && argv[i + 1]) args.pcmBase64 = argv[++i];
+    else if (a === "--sof-offset" && argv[i + 1]) args.sofOffset = argv[++i];
+    else if (a === "--control-url" && argv[i + 1]) args.controlUrl = argv[++i];
     else if (a === "--help" || a === "-h") args.help = true;
     else args._.push(a);
   }
@@ -392,6 +415,54 @@ export async function runCli(argv = process.argv.slice(2)) {
         if (!report.verified) process.exit(1);
         break;
       }
+      case "encode_qr":
+        print(
+          await encodeQrPayload({
+            text: args.text || args.hola || "",
+            verifyOrigin: args.verifyOrigin || "",
+            expect: args.expected || args.tokenId || "",
+            destinatary: args.destinatary || "",
+            width: args.width || undefined,
+            height: args.height || undefined,
+          })
+        );
+        break;
+      case "decode_qr":
+        if (!args.text) throw new Error("--text required");
+        print(
+          decodeQrPayload({
+            text: args.text,
+            verifyOrigin: args.verifyOrigin || "",
+          })
+        );
+        break;
+      case "encode_mfsk":
+        print(
+          encodeMfskPcm({
+            text: args.text || args.hola || "",
+            sampleRate: args.sampleRate || undefined,
+          })
+        );
+        break;
+      case "decode_mfsk":
+        if (!args.pcmBase64 && !args.pcm) {
+          throw new Error("--pcm-base64 required");
+        }
+        print(
+          decodeMfskPcm({
+            pcmBase64: args.pcmBase64 || args.pcm,
+            sampleRate: args.sampleRate || undefined,
+            sofOffset: args.sofOffset,
+          })
+        );
+        break;
+      case "presence_status":
+        print(
+          presenceStatus({
+            controlUrl: args.controlUrl || undefined,
+          })
+        );
+        break;
       default:
         usage();
         process.exit(1);

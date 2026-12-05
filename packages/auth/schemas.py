@@ -426,3 +426,98 @@ VERIFY_FILE = {
         "required": ["sig"],
     },
 }
+
+
+ENCODE_QR = {
+    "name": "identyclaw_encode_qr",
+    "description": (
+        "Encode a HOLA line (or text) to a QR PNG (base64). Optional verifyOrigin "
+        "builds a ?hola= deep link. Face ≠ proof — use verify_hola / offer take for trust."
+    ),
+    "parameters": {
+        "type": "object",
+        "properties": {
+            "text": {"type": "string", "description": "HOLA line or payload text"},
+            "hola": {"type": "string", "description": "Alias for text"},
+            "verify_origin": {
+                "type": "string",
+                "description": "If set with a HOLA line, build https://verify…/?hola= deep link",
+            },
+            "expect": {"type": "string", "description": "Optional expect= Passport id"},
+            "destinatary": {"type": "string", "description": "Optional destinatary pin"},
+            "width": {"type": "integer", "description": "QR pixel width (default 360)"},
+        },
+        "required": [],
+    },
+}
+
+DECODE_QR = {
+    "name": "identyclaw_decode_qr",
+    "description": (
+        "Parse a scanned QR string into a HOLA line or /o/{26} offer token. "
+        "Does not verify possession — follow with verify_hola or offer/take."
+    ),
+    "parameters": {
+        "type": "object",
+        "properties": {
+            "text": {"type": "string", "description": "Raw QR payload"},
+            "verify_origin": {
+                "type": "string",
+                "description": "Optional first-party verify origin for normalize",
+            },
+        },
+        "required": ["text"],
+    },
+}
+
+ENCODE_MFSK = {
+    "name": "identyclaw_encode_mfsk",
+    "description": (
+        "Encode text (HOLA or HEY challenge) to 4-tone MFSK Int16 PCM (base64). "
+        "Tones 1800/2100/2400/2700 Hz @ 100 baud — not Morse. Host plays audio."
+    ),
+    "parameters": {
+        "type": "object",
+        "properties": {
+            "text": {"type": "string", "description": "Framed payload text"},
+            "hola": {"type": "string", "description": "Alias for text"},
+            "sample_rate": {"type": "integer", "description": "PCM sample rate (default 16000)"},
+        },
+        "required": [],
+    },
+}
+
+DECODE_MFSK = {
+    "name": "identyclaw_decode_mfsk",
+    "description": (
+        "Decode Int16 LE PCM (base64) from the MFSK air path to framed text / HOLA. "
+        "Face ≠ proof — verify_hola for trust."
+    ),
+    "parameters": {
+        "type": "object",
+        "properties": {
+            "pcm_base64": {"type": "string", "description": "Int16 LE PCM as base64"},
+            "sample_rate": {"type": "integer", "description": "PCM sample rate (default 16000)"},
+            "sof_offset": {"type": "integer", "description": "Optional known SOF sample index"},
+        },
+        "required": ["pcm_base64"],
+    },
+}
+
+PRESENCE_STATUS = {
+    "name": "identyclaw_presence_status",
+    "description": (
+        "Presence control-plane status stub. Anam/LiveKit secrets stay on the worker — "
+        "never in this auth sidecar. Returns contract if IDENTYCLAW_PRESENCE_CONTROL_URL unset."
+    ),
+    "parameters": {
+        "type": "object",
+        "properties": {
+            "control_url": {
+                "type": "string",
+                "description": "Worker control plane base URL override",
+            },
+        },
+        "required": [],
+    },
+}

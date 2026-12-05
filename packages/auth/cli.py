@@ -70,6 +70,40 @@ def _setup_argparse(subparser) -> None:
         help="Include Passport profile in verify response",
     )
 
+    p_eq = subs.add_parser(
+        "encode_qr",
+        help="Encode HOLA/text to QR PNG (base64); face ≠ proof",
+    )
+    p_eq.add_argument("--text", default=None)
+    p_eq.add_argument("--hola", default=None)
+    p_eq.add_argument("--verify-origin", dest="verify_origin", default=None)
+    p_eq.add_argument("--expected", default=None)
+    p_eq.add_argument("--destinatary", default=None)
+    p_eq.add_argument("--width", default=None)
+
+    p_dq = subs.add_parser("decode_qr", help="Parse QR payload to HOLA or offer token")
+    p_dq.add_argument("--text", required=True)
+    p_dq.add_argument("--verify-origin", dest="verify_origin", default=None)
+
+    p_em = subs.add_parser(
+        "encode_mfsk",
+        help="Encode text to 4-tone MFSK Int16 PCM (base64)",
+    )
+    p_em.add_argument("--text", default=None)
+    p_em.add_argument("--hola", default=None)
+    p_em.add_argument("--sample-rate", dest="sample_rate", default=None)
+
+    p_dm = subs.add_parser("decode_mfsk", help="Decode MFSK PCM (base64) to framed text/HOLA")
+    p_dm.add_argument("--pcm-base64", dest="pcm_base64", required=True)
+    p_dm.add_argument("--sample-rate", dest="sample_rate", default=None)
+    p_dm.add_argument("--sof-offset", dest="sof_offset", default=None)
+
+    p_ps = subs.add_parser(
+        "presence_status",
+        help="Presence control-plane stub (secrets stay on worker)",
+    )
+    p_ps.add_argument("--control-url", dest="control_url", default=None)
+
     p_hf = subs.add_parser("hash_file", help="SHA-256 hash a file (raw|jcs)")
     p_hf.add_argument("--path", required=True)
     p_hf.add_argument("--mode", default=None, choices=["raw", "jcs"])
@@ -199,7 +233,8 @@ def _handle(args) -> None:
     if not cmd:
         print(
             "Usage: hermes identyclaw <enroll|ensure_session|logout|me|list_sessions|request|"
-            "create_hola|verify_hola|hash_file|fetch_timestamp|sign_file|witness_hash|"
+            "create_hola|verify_hola|encode_qr|decode_qr|encode_mfsk|decode_mfsk|presence_status|"
+            "hash_file|fetch_timestamp|sign_file|witness_hash|"
             "verify_file|install-deps|sidecar|status|selftest> …",
             file=sys.stderr,
         )
@@ -368,6 +403,37 @@ def _handle(args) -> None:
             argv.append("--skip-hmac-api")
         if getattr(args, "skip_tip_check", False):
             argv.append("--skip-tip-check")
+    elif cmd == "encode_qr":
+        text = getattr(args, "text", None) or getattr(args, "hola", None)
+        if text:
+            argv.extend(["--text", text])
+        if getattr(args, "verify_origin", None):
+            argv.extend(["--verify-origin", args.verify_origin])
+        if getattr(args, "expected", None):
+            argv.extend(["--expected", args.expected])
+        if getattr(args, "destinatary", None):
+            argv.extend(["--destinatary", args.destinatary])
+        if getattr(args, "width", None):
+            argv.extend(["--width", str(args.width)])
+    elif cmd == "decode_qr":
+        argv.extend(["--text", args.text])
+        if getattr(args, "verify_origin", None):
+            argv.extend(["--verify-origin", args.verify_origin])
+    elif cmd == "encode_mfsk":
+        text = getattr(args, "text", None) or getattr(args, "hola", None)
+        if text:
+            argv.extend(["--text", text])
+        if getattr(args, "sample_rate", None):
+            argv.extend(["--sample-rate", str(args.sample_rate)])
+    elif cmd == "decode_mfsk":
+        argv.extend(["--pcm-base64", args.pcm_base64])
+        if getattr(args, "sample_rate", None):
+            argv.extend(["--sample-rate", str(args.sample_rate)])
+        if getattr(args, "sof_offset", None):
+            argv.extend(["--sof-offset", str(args.sof_offset)])
+    elif cmd == "presence_status":
+        if getattr(args, "control_url", None):
+            argv.extend(["--control-url", args.control_url])
     elif cmd in {"list_sessions"}:
         pass
     else:

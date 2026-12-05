@@ -23,6 +23,11 @@ provides_tools:
   - identyclaw_request
   - identyclaw_create_hola
   - identyclaw_verify_hola
+  - identyclaw_encode_qr
+  - identyclaw_decode_qr
+  - identyclaw_encode_mfsk
+  - identyclaw_decode_mfsk
+  - identyclaw_presence_status
   - identyclaw_hash_file
   - identyclaw_fetch_timestamp
   - identyclaw_sign_file

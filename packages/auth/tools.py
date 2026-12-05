@@ -211,3 +211,58 @@ def identyclaw_verify_file(args: dict, **kwargs) -> str:
     if args.get("skip_tip_check"):
         argv.append("--skip-tip-check")
     return _dumps(node_bridge.run_idcp(argv))
+
+
+def identyclaw_encode_qr(args: dict, **kwargs) -> str:
+    argv = ["encode_qr"]
+    text = args.get("text") or args.get("hola")
+    if text:
+        argv.extend(["--text", str(text)])
+    if args.get("verify_origin"):
+        argv.extend(["--verify-origin", str(args["verify_origin"])])
+    if args.get("expect"):
+        argv.extend(["--expected", str(args["expect"])])
+    if args.get("destinatary"):
+        argv.extend(["--destinatary", str(args["destinatary"])])
+    if args.get("width") is not None:
+        argv.extend(["--width", str(args["width"])])
+    return _dumps(node_bridge.run_idcp(argv))
+
+
+def identyclaw_decode_qr(args: dict, **kwargs) -> str:
+    text = str(args.get("text") or "").strip()
+    if not text:
+        return _dumps({"ok": False, "error": "text is required"})
+    argv = ["decode_qr", "--text", text]
+    if args.get("verify_origin"):
+        argv.extend(["--verify-origin", str(args["verify_origin"])])
+    return _dumps(node_bridge.run_idcp(argv))
+
+
+def identyclaw_encode_mfsk(args: dict, **kwargs) -> str:
+    argv = ["encode_mfsk"]
+    text = args.get("text") or args.get("hola")
+    if text:
+        argv.extend(["--text", str(text)])
+    if args.get("sample_rate") is not None:
+        argv.extend(["--sample-rate", str(args["sample_rate"])])
+    return _dumps(node_bridge.run_idcp(argv))
+
+
+def identyclaw_decode_mfsk(args: dict, **kwargs) -> str:
+    pcm = str(args.get("pcm_base64") or "").strip()
+    if not pcm:
+        return _dumps({"ok": False, "error": "pcm_base64 is required"})
+    argv = ["decode_mfsk", "--pcm-base64", pcm]
+    if args.get("sample_rate") is not None:
+        argv.extend(["--sample-rate", str(args["sample_rate"])])
+    if args.get("sof_offset") is not None:
+        argv.extend(["--sof-offset", str(args["sof_offset"])])
+    return _dumps(node_bridge.run_idcp(argv))
+
+
+def identyclaw_presence_status(args: dict, **kwargs) -> str:
+    argv = ["presence_status"]
+    if args.get("control_url"):
+        argv.extend(["--control-url", str(args["control_url"])])
+    return _dumps(node_bridge.run_idcp(argv))

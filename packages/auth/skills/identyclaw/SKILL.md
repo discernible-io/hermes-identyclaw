@@ -9,7 +9,7 @@ description: >-
   mint on api.identyclaw.com. On Hermes, prefer `hermes identyclaw …` or the
   identyclaw_* tools (secrets under $HERMES_HOME/secrets/). Peer A2A/hooks need
   the auth sidecar on :9910 plus the A2A/webhook plugins.
-version: 1.6.0
+version: 1.7.0
 author: Discernible IO
 license: MIT
 compatibility: >-
@@ -58,6 +58,9 @@ Prefer tools (`identyclaw_me`, …) or:
 | request | `hermes identyclaw request METHOD /api/path [--body JSON]` | host injects Bearer |
 | create_hola | `hermes identyclaw create_hola [--recipient MUNDO\|peerTokenId]` | HOLA string; **recipient: no spaces** (bare `token_id` only) |
 | verify_hola | `hermes identyclaw verify_hola --hola '…' [--expected MUNDO]` | verify JSON |
+| encode_qr / decode_qr | `hermes identyclaw encode_qr --text '…'` / `decode_qr --text '…'` | QR PNG base64 / parse HOLA or `/o/{26}` offer — **not** possession proof |
+| encode_mfsk / decode_mfsk | `hermes identyclaw encode_mfsk --text '…'` / `decode_mfsk --pcm-base64 …` | 4-tone MFSK PCM (1800–2700 Hz @ 100 baud) — **not** Morse |
+| presence_status | `hermes identyclaw presence_status` | Control-plane stub; Anam/LiveKit secrets stay on the worker |
 | hash_file | `hermes identyclaw hash_file --path FILE [--mode raw\|jcs]` | SHA-256; jcs rejects non-canonical JSON |
 | fetch_timestamp | `hermes identyclaw fetch_timestamp [--hash HEX]` | API quorum time only (holanonce16ts or sign-hash); **no agent sig** |
 | sign_file | `hermes identyclaw sign_file (--path FILE \| --hash HEX) --addressee ID [--claim TYPE] [--use-sign-hash]` | detached package; default holanonce; **sign local** |
@@ -99,6 +102,16 @@ Then:
 - Tool: `send_rodit_webhook` (never invent signatures)
 - Hermes HMAC `/webhooks/{route}` stays separate
 - Core `a2a_*` remains for non-Passport / API-key peers only
+
+## Channel choice (QR vs MFSK vs text HOLA)
+
+| Channel | When to use | Trust |
+|---------|-------------|-------|
+| **Text HOLA / A2A** | Agents already on a message channel | `create_hola` → peer `verify_hola` |
+| **QR** | Phone camera / LiveKit `agent-qr` / wall display | Payload is HOLA deep link or short guest `qrUrl` (`/o/{26}` from `POST /api/hola/offer`). Then `verify_hola` or offer/take |
+| **MFSK (air)** | Same-room speaker↔mic when QR is awkward | 4-tone MFSK carries framed text (HOLA or short `HEY/…` challenge). Decode → `verify_hola` |
+
+**Face ≠ proof.** Anam / LiveKit `agent-face` is presentation only. Never treat a talking head as Passport possession. Do **not** put `ANAM_API_KEY` or LiveKit API secrets in this auth sidecar — presence ops call a worker control plane (`presence_status`).
 
 ## Rules
 
