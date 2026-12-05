@@ -87,14 +87,27 @@ def _setup_argparse(subparser) -> None:
 
     p_em = subs.add_parser(
         "encode_mfsk",
-        help="Encode text to 4-tone MFSK Int16 PCM (base64)",
+        help="Encode text to 4-tone MFSK Int16 PCM (base64) and optional mono WAV",
     )
     p_em.add_argument("--text", default=None)
     p_em.add_argument("--hola", default=None)
     p_em.add_argument("--sample-rate", dest="sample_rate", default=None)
+    p_em.add_argument(
+        "--out",
+        default=None,
+        help="Write mono s16le WAV (same PHY as `hola-mfsk encode`)",
+    )
 
-    p_dm = subs.add_parser("decode_mfsk", help="Decode MFSK PCM (base64) to framed text/HOLA")
-    p_dm.add_argument("--pcm-base64", dest="pcm_base64", required=True)
+    p_dm = subs.add_parser(
+        "decode_mfsk",
+        help="Decode MFSK PCM (base64) or mono WAV to framed text/HOLA",
+    )
+    p_dm.add_argument("--pcm-base64", dest="pcm_base64", default=None)
+    p_dm.add_argument(
+        "--wav",
+        default=None,
+        help="Mono s16le WAV from `encode_mfsk --out` / `hola-mfsk encode`",
+    )
     p_dm.add_argument("--sample-rate", dest="sample_rate", default=None)
     p_dm.add_argument("--sof-offset", dest="sof_offset", default=None)
 
@@ -425,8 +438,16 @@ def _handle(args) -> None:
             argv.extend(["--text", text])
         if getattr(args, "sample_rate", None):
             argv.extend(["--sample-rate", str(args.sample_rate)])
+        if getattr(args, "out", None):
+            argv.extend(["--out", args.out])
     elif cmd == "decode_mfsk":
-        argv.extend(["--pcm-base64", args.pcm_base64])
+        if getattr(args, "pcm_base64", None):
+            argv.extend(["--pcm-base64", args.pcm_base64])
+        if getattr(args, "wav", None):
+            argv.extend(["--wav", args.wav])
+        if not getattr(args, "pcm_base64", None) and not getattr(args, "wav", None):
+            print("decode_mfsk requires --pcm-base64 or --wav", file=sys.stderr)
+            sys.exit(2)
         if getattr(args, "sample_rate", None):
             argv.extend(["--sample-rate", str(args.sample_rate)])
         if getattr(args, "sof_offset", None):

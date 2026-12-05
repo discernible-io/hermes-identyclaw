@@ -59,7 +59,7 @@ Prefer tools (`identyclaw_me`, …) or:
 | create_hola | `hermes identyclaw create_hola [--recipient MUNDO\|peerTokenId]` | HOLA string; **recipient: no spaces** (bare `token_id` only) |
 | verify_hola | `hermes identyclaw verify_hola --hola '…' [--expected MUNDO]` | verify JSON |
 | encode_qr / decode_qr | `hermes identyclaw encode_qr --text '…'` / `decode_qr --text '…'` | QR PNG base64 / parse HOLA or `/o/{26}` offer — **not** possession proof |
-| encode_mfsk / decode_mfsk | `hermes identyclaw encode_mfsk --text '…'` / `decode_mfsk --pcm-base64 …` | 4-tone MFSK PCM (1800–2700 Hz @ 100 baud) — **not** Morse |
+| encode_mfsk / decode_mfsk | `hermes identyclaw encode_mfsk --text '…' [--out proof.wav]` / `decode_mfsk --wav proof.wav` | 4-tone MFSK PCM/WAV (1800–2700 Hz @ 100 baud) — **not** Morse; same PHY as `hola-mfsk` WAV CLI |
 | presence_status | `hermes identyclaw presence_status` | Control-plane stub; Anam/LiveKit secrets stay on the worker |
 | hash_file | `hermes identyclaw hash_file --path FILE [--mode raw\|jcs]` | SHA-256; jcs rejects non-canonical JSON |
 | fetch_timestamp | `hermes identyclaw fetch_timestamp [--hash HEX]` | API quorum time only (holanonce16ts or sign-hash); **no agent sig** |

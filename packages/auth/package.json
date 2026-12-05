@@ -1,12 +1,13 @@
 {
   "name": "@identyclaw/hermes-identyclaw-auth",
-  "version": "0.4.5",
+  "version": "0.4.6",
   "private": false,
   "type": "module",
   "description": "IdentyClaw Passport auth Hermes plugin \u2014 idcp CLI + localhost RODiT sidecar",
   "bin": {
     "idcp": "./bin/idcp.mjs",
-    "identyclaw-auth-sidecar": "./bin/sidecar.mjs"
+    "identyclaw-auth-sidecar": "./bin/sidecar.mjs",
+    "hola-mfsk": "./bin/hola-mfsk.mjs"
   },
   "exports": {
     ".": "./src/lib/index.mjs",
@@ -15,16 +16,17 @@
   "scripts": {
     "idcp": "node ./bin/idcp.mjs",
     "sidecar": "node ./bin/sidecar.mjs",
+    "hola-mfsk": "node ./bin/hola-mfsk.mjs",
     "test": "node --test test/*.test.mjs"
   },
   "engines": {
     "node": ">=22.19.0"
   },
   "dependencies": {
-    "@rodit/hola-air": "^0.1.0",
-    "@rodit/hola-client": "^0.1.5",
-    "@rodit/hola-mfsk": "^0.1.1",
-    "@rodit/hola-qr": "^0.1.1",
+    "@rodit/hola-air": "0.1.0",
+    "@rodit/hola-client": "0.1.5",
+    "@rodit/hola-mfsk": "0.1.2",
+    "@rodit/hola-qr": "0.1.1",
     "@rodit/rodit-auth-be": "10.1.2",
     "@rodit/sign-file": "0.2.0",
     "@rodit/verify-hola": "0.1.7",

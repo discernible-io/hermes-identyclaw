@@ -80,10 +80,11 @@ Commands:
               (@rodit/verify-signature; optional NEAR --rpc key/tip binding)
   encode_qr --text '…' [--verify-origin URL] [--expect ID] [--destinatary PIN] [--width N]
   decode_qr --text '…' [--verify-origin URL]
-  encode_mfsk --text '…' [--sample-rate N]
-  decode_mfsk --pcm-base64 B64 [--sample-rate N] [--sof-offset N]
+  encode_mfsk --text '…' [--sample-rate N] [--out proof.wav]
+  decode_mfsk (--pcm-base64 B64 | --wav proof.wav) [--sample-rate N] [--sof-offset N]
   presence_status [--control-url URL]
               (QR/MFSK codecs via @rodit/hola-qr + @rodit/hola-mfsk; face ≠ proof)
+              (WAV CLI also: npx hola-mfsk encode 'HOLA/…' proof.wav)
 `);
 }
 
@@ -122,6 +123,7 @@ function parseArgs(argv) {
     else if (a === "--height" && argv[i + 1]) args.height = argv[++i];
     else if (a === "--sample-rate" && argv[i + 1]) args.sampleRate = argv[++i];
     else if (a === "--pcm-base64" && argv[i + 1]) args.pcmBase64 = argv[++i];
+    else if (a === "--wav" && argv[i + 1]) args.wav = argv[++i];
     else if (a === "--sof-offset" && argv[i + 1]) args.sofOffset = argv[++i];
     else if (a === "--control-url" && argv[i + 1]) args.controlUrl = argv[++i];
     else if (a === "--help" || a === "-h") args.help = true;
@@ -441,16 +443,19 @@ export async function runCli(argv = process.argv.slice(2)) {
           encodeMfskPcm({
             text: args.text || args.hola || "",
             sampleRate: args.sampleRate || undefined,
+            out: args.out || args.wav || undefined,
           })
         );
         break;
       case "decode_mfsk":
-        if (!args.pcmBase64 && !args.pcm) {
-          throw new Error("--pcm-base64 required");
+        if (!args.pcmBase64 && !args.pcm && !args.wav && !args.path) {
+          throw new Error("--pcm-base64 or --wav required");
         }
         print(
           decodeMfskPcm({
             pcmBase64: args.pcmBase64 || args.pcm,
+            wav: args.wav || undefined,
+            path: args.path || undefined,
             sampleRate: args.sampleRate || undefined,
             sofOffset: args.sofOffset,
           })

@@ -246,14 +246,22 @@ def identyclaw_encode_mfsk(args: dict, **kwargs) -> str:
         argv.extend(["--text", str(text)])
     if args.get("sample_rate") is not None:
         argv.extend(["--sample-rate", str(args["sample_rate"])])
+    out = args.get("out") or args.get("wav")
+    if out:
+        argv.extend(["--out", str(out)])
     return _dumps(node_bridge.run_idcp(argv))
 
 
 def identyclaw_decode_mfsk(args: dict, **kwargs) -> str:
     pcm = str(args.get("pcm_base64") or "").strip()
-    if not pcm:
-        return _dumps({"ok": False, "error": "pcm_base64 is required"})
-    argv = ["decode_mfsk", "--pcm-base64", pcm]
+    wav = str(args.get("wav") or args.get("path") or "").strip()
+    if not pcm and not wav:
+        return _dumps({"ok": False, "error": "pcm_base64 or wav is required"})
+    argv = ["decode_mfsk"]
+    if pcm:
+        argv.extend(["--pcm-base64", pcm])
+    if wav:
+        argv.extend(["--wav", wav])
     if args.get("sample_rate") is not None:
         argv.extend(["--sample-rate", str(args["sample_rate"])])
     if args.get("sof_offset") is not None:

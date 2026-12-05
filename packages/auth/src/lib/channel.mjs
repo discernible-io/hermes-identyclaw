@@ -1,7 +1,12 @@
 /**
- * Thin HOLA channel codecs — QR payload + MFSK PCM.
+ * Thin HOLA channel codecs — QR payload + MFSK PCM / WAV.
  * Face ≠ proof. No Anam / LiveKit secrets here; reuse create_hola / verify_hola for trust.
+ *
+ * WAV encode/decode matches `@rodit/hola-mfsk` 0.1.2+ `hola-mfsk` CLI
+ * (mono s16le PCM RIFF) so audit tooling and Hermes share one PHY.
  */
+import fs from "node:fs";
+import path from "node:path";
 import { createRequire } from "node:module";
 
 const require = createRequire(import.meta.url);
@@ -90,7 +95,77 @@ export function decodeQrPayload(args = {}) {
   };
 }
 
-/** Encode framed text (usually HOLA or HEY) to Int16 PCM (base64). */
+/** Write mono s16le PCM RIFF WAV (same layout as `hola-mfsk encode`). */
+export function writeWavS16le(filePath, samples, sampleRate) {
+  const dataBytes = samples.length * 2;
+  const buf = Buffer.alloc(44 + dataBytes);
+  buf.write("RIFF", 0);
+  buf.writeUInt32LE(36 + dataBytes, 4);
+  buf.write("WAVE", 8);
+  buf.write("fmt ", 12);
+  buf.writeUInt32LE(16, 16);
+  buf.writeUInt16LE(1, 20);
+  buf.writeUInt16LE(1, 22);
+  buf.writeUInt32LE(sampleRate, 24);
+  buf.writeUInt32LE(sampleRate * 2, 28);
+  buf.writeUInt16LE(2, 32);
+  buf.writeUInt16LE(16, 34);
+  buf.write("data", 36);
+  buf.writeUInt32LE(dataBytes, 40);
+  for (let i = 0; i < samples.length; i += 1) {
+    buf.writeInt16LE(samples[i], 44 + i * 2);
+  }
+  fs.mkdirSync(path.dirname(path.resolve(filePath)), { recursive: true });
+  fs.writeFileSync(filePath, buf);
+  return { path: path.resolve(filePath), bytes: buf.length, sampleRate, samples: samples.length };
+}
+
+/** Read mono s16le PCM RIFF WAV (same constraints as `hola-mfsk decode`). */
+export function readWavS16le(filePath) {
+  const buf = fs.readFileSync(filePath);
+  if (buf.length < 44 || buf.toString("ascii", 0, 4) !== "RIFF") {
+    throw new Error("not a RIFF WAV");
+  }
+  if (buf.toString("ascii", 8, 12) !== "WAVE") {
+    throw new Error("not a WAVE file");
+  }
+
+  let offset = 12;
+  let sampleRate = null;
+  let channels = null;
+  let bits = null;
+  let dataOffset = null;
+  let dataBytes = null;
+  while (offset + 8 <= buf.length) {
+    const id = buf.toString("ascii", offset, offset + 4);
+    const size = buf.readUInt32LE(offset + 4);
+    const chunkStart = offset + 8;
+    if (id === "fmt ") {
+      const format = buf.readUInt16LE(chunkStart);
+      if (format !== 1) throw new Error("only PCM WAV supported");
+      channels = buf.readUInt16LE(chunkStart + 2);
+      sampleRate = buf.readUInt32LE(chunkStart + 4);
+      bits = buf.readUInt16LE(chunkStart + 14);
+    } else if (id === "data") {
+      dataOffset = chunkStart;
+      dataBytes = size;
+      break;
+    }
+    offset = chunkStart + size + (size % 2);
+  }
+  if (channels !== 1) throw new Error("only mono WAV supported");
+  if (bits !== 16) throw new Error("only 16-bit PCM WAV supported");
+  if (sampleRate == null || dataOffset == null || dataBytes == null) {
+    throw new Error("WAV missing fmt/data chunk");
+  }
+  const samples = new Int16Array(dataBytes / 2);
+  for (let i = 0; i < samples.length; i += 1) {
+    samples[i] = buf.readInt16LE(dataOffset + i * 2);
+  }
+  return { samples, sampleRate };
+}
+
+/** Encode framed text (usually HOLA or HEY) to Int16 PCM (base64) and optional WAV. */
 export function encodeMfskPcm(args = {}) {
   const mfsk = loadMfsk();
   const text = String(args.text || args.hola || "").trim();
@@ -102,7 +177,7 @@ export function encodeMfskPcm(args = {}) {
     encoded.samples.byteOffset,
     encoded.samples.byteLength
   );
-  return {
+  const out = {
     ok: true,
     sampleRate: encoded.sampleRate,
     durationMs: encoded.durationMs,
@@ -110,25 +185,38 @@ export function encodeMfskPcm(args = {}) {
     layout: encoded.layout,
     tonesHz: [...mfsk.FSK_TONES_HZ],
     baud: mfsk.FSK_BAUD,
-    note: "4-tone MFSK (not Morse). Host plays PCM; trust is still verify_hola.",
+    note: "4-tone MFSK (not Morse). Host plays PCM/WAV; trust is still verify_hola.",
   };
+  const wavPath = String(args.out || args.wav || "").trim();
+  if (wavPath) {
+    const written = writeWavS16le(wavPath, encoded.samples, encoded.sampleRate);
+    out.wav = written.path;
+    out.wavBytes = written.bytes;
+  }
+  return out;
 }
 
-/** Decode Int16 PCM (base64) to framed text / HOLA. */
+/** Decode Int16 PCM (base64) or mono s16le WAV to framed text / HOLA. */
 export function decodeMfskPcm(args = {}) {
   const mfsk = loadMfsk();
-  const b64 = String(args.pcmBase64 || args.pcm || "").trim();
-  if (!b64) return { ok: false, error: "pcmBase64 is required (Int16 LE PCM)" };
-  const buf = Buffer.from(b64, "base64");
-  if (buf.byteLength < 16 || buf.byteLength % 2 !== 0) {
-    return { ok: false, error: "pcmBase64 must be even-length Int16 LE bytes" };
+  const wavPath = String(args.wav || args.path || "").trim();
+  let samples;
+  let sampleRate = Number(args.sampleRate) || mfsk.FSK_SAMPLE_RATE;
+  if (wavPath) {
+    const wav = readWavS16le(wavPath);
+    samples = wav.samples;
+    sampleRate = Number(args.sampleRate) || wav.sampleRate;
+  } else {
+    const b64 = String(args.pcmBase64 || args.pcm || "").trim();
+    if (!b64) {
+      return { ok: false, error: "pcmBase64 or wav path is required (Int16 LE PCM / mono WAV)" };
+    }
+    const buf = Buffer.from(b64, "base64");
+    if (buf.byteLength < 16 || buf.byteLength % 2 !== 0) {
+      return { ok: false, error: "pcmBase64 must be even-length Int16 LE bytes" };
+    }
+    samples = new Int16Array(buf.buffer, buf.byteOffset, buf.byteLength / 2);
   }
-  const samples = new Int16Array(
-    buf.buffer,
-    buf.byteOffset,
-    buf.byteLength / 2
-  );
-  const sampleRate = Number(args.sampleRate) || mfsk.FSK_SAMPLE_RATE;
   const opts =
     args.sofOffset != null ? { sofOffset: Number(args.sofOffset) } : undefined;
   const framed = mfsk.decodePcmToFramedText(samples, sampleRate, opts);
@@ -138,6 +226,7 @@ export function decodeMfskPcm(args = {}) {
     text: framed.text,
     hola: hola.hola,
     sampleRate,
+    wav: wavPath || undefined,
   };
 }
 

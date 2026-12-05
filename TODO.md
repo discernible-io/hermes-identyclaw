@@ -26,6 +26,7 @@ Hermes package detail (filesign): [`packages/auth/TODO.md`](packages/auth/TODO.m
 | Sidecar token quoting | `.env` `IDENTYCLAW_SIDECAR_TOKEN="…"` must not be copied **with quotes** into `secrets/identyclaw/sidecar-token`. Loaders now strip quotes (auth ≥ this commit). |
 | Same-host hairpin | Containers need `cornelius.dihola.io` / `mateovidal.dihola.io` → host gateway for TLS-valid peer login; public DNS to the WAN IP fails from inside the pod. `/etc/hosts` edits are ephemeral across recreate. |
 | Same-host webhooks | Hairpin makes the peer URL resolve private → RODiT `WEBHOOK_URL_BLOCKED` (SSRF guard). Use a non-hairpin path or external peer for webhook E2E. |
+| Presence tools → worker | When landed, Hermes presence tools call the **livekitworker-idc** control plane (`IDENTYCLAW_PRESENCE_CONTROL_URL`); see livekitworker [`TODO.md` item 14](../livekitworker-idc/TODO.md#agent-owned-livekit-presence) + [`docs/PRESENCE-CONTROL-PLANE.md`](../livekitworker-idc/docs/PRESENCE-CONTROL-PLANE.md). Do **not** put `ANAM_API_KEY` / LiveKit API secrets in auth. |
 
 ## Open — Passport for other agents (cross-runtime)
 

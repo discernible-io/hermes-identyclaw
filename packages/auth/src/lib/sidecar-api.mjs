@@ -14,7 +14,7 @@ const FALLBACK = {
   api: "v1",
   service: "hermes-identyclaw-auth",
   login_server: "/v1/login_server",
-  auth_plugin: "0.4.4",
+  auth_plugin: "0.4.6",
 };
 
 export function sidecarCompat() {

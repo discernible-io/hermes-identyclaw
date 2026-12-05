@@ -473,7 +473,8 @@ DECODE_QR = {
 ENCODE_MFSK = {
     "name": "identyclaw_encode_mfsk",
     "description": (
-        "Encode text (HOLA or HEY challenge) to 4-tone MFSK Int16 PCM (base64). "
+        "Encode text (HOLA or HEY challenge) to 4-tone MFSK Int16 PCM (base64) "
+        "and optionally a mono s16le WAV (same PHY as `hola-mfsk encode`). "
         "Tones 1800/2100/2400/2700 Hz @ 100 baud — not Morse. Host plays audio."
     ),
     "parameters": {
@@ -482,6 +483,10 @@ ENCODE_MFSK = {
             "text": {"type": "string", "description": "Framed payload text"},
             "hola": {"type": "string", "description": "Alias for text"},
             "sample_rate": {"type": "integer", "description": "PCM sample rate (default 16000)"},
+            "out": {
+                "type": "string",
+                "description": "Optional path to write mono s16le WAV (hola-mfsk CLI compatible)",
+            },
         },
         "required": [],
     },
@@ -490,17 +495,21 @@ ENCODE_MFSK = {
 DECODE_MFSK = {
     "name": "identyclaw_decode_mfsk",
     "description": (
-        "Decode Int16 LE PCM (base64) from the MFSK air path to framed text / HOLA. "
-        "Face ≠ proof — verify_hola for trust."
+        "Decode Int16 LE PCM (base64) or mono s16le WAV from the MFSK air path "
+        "to framed text / HOLA. Face ≠ proof — verify_hola for trust."
     ),
     "parameters": {
         "type": "object",
         "properties": {
             "pcm_base64": {"type": "string", "description": "Int16 LE PCM as base64"},
+            "wav": {
+                "type": "string",
+                "description": "Mono s16le WAV path from encode_mfsk --out / hola-mfsk encode",
+            },
             "sample_rate": {"type": "integer", "description": "PCM sample rate (default 16000)"},
             "sof_offset": {"type": "integer", "description": "Optional known SOF sample index"},
         },
-        "required": ["pcm_base64"],
+        "required": [],
     },
 }
 

@@ -116,6 +116,9 @@ bash "$HERMES_HOME/plugins/identyclaw-auth/scripts/install-stock-hermes.sh" \
 | `hermes identyclaw list_sessions` | Cached hosts (no JWTs) |
 | `hermes identyclaw request METHOD /api/path` | Bearer-injected API call |
 | `hermes identyclaw create_hola` / `verify_hola` | HOLA handshake (`@rodit/hola-client` / `@rodit/verify-hola`) |
+| `hermes identyclaw encode_qr` / `decode_qr` | QR PNG / parse (`@rodit/hola-qr`) — face ≠ proof |
+| `hermes identyclaw encode_mfsk` / `decode_mfsk` | 4-tone MFSK PCM or mono WAV (`@rodit/hola-mfsk` 0.1.2 PHY) |
+| `npx hola-mfsk encode\|decode` | Audit WAV CLI shipped with the plugin (`hola-mfsk encode 'HOLA/…' proof.wav`) |
 | `hermes identyclaw hash_file` | SHA-256 content hash (`raw` \| `jcs`) |
 | `hermes identyclaw fetch_timestamp` | API quorum timestamp (`holanonce16ts` or `sign-hash`) |
 | `hermes identyclaw sign_file` | Detached file-sign via `@rodit/sign-file` (`--claim`, `--use-sign-hash`) |
