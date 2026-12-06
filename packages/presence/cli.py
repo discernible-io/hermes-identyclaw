@@ -26,8 +26,28 @@ def _setup_argparse(parser) -> None:
     )
     p_status.add_argument("--control-url", dest="control_url", default=None)
 
-    p_start = subs.add_parser("start", help="POST {control}/start")
+    p_start = subs.add_parser(
+        "start",
+        help="POST {control}/start (channel=livekit|recall)",
+    )
     p_start.add_argument("--control-url", dest="control_url", default=None)
+    p_start.add_argument(
+        "--channel",
+        default=None,
+        help="livekit (default) or recall",
+    )
+    p_start.add_argument(
+        "--meeting-url",
+        dest="meeting_url",
+        default=None,
+        help="Meeting URL when --channel=recall",
+    )
+    p_start.add_argument(
+        "--bot-name",
+        dest="bot_name",
+        default=None,
+        help="Optional Recall bot display name",
+    )
     p_start.add_argument("--proof-source", dest="proof_source", default=None)
     p_start.add_argument("--token-id", dest="token_id", default=None)
     p_start.add_argument("--room", default=None)
@@ -56,6 +76,12 @@ def _handle(args) -> None:
         sys.exit(_print(client.call_op("stop", control_url=control_url, body={})))
     if cmd == "start":
         body: dict[str, Any] = {}
+        if getattr(args, "channel", None):
+            body["channel"] = str(args.channel).strip()
+        if getattr(args, "meeting_url", None):
+            body["meetingUrl"] = str(args.meeting_url).strip()
+        if getattr(args, "bot_name", None):
+            body["botName"] = str(args.bot_name).strip()
         if getattr(args, "proof_source", None):
             body["proofSource"] = str(args.proof_source).strip()
         if getattr(args, "token_id", None):

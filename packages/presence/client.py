@@ -1,6 +1,7 @@
 """Thin HTTP client for the worker presence control plane.
 
-No ANAM_* / LIVEKIT_* secrets — those stay on the livekitworker-idc host.
+No ANAM_* / LIVEKIT_* / RECALL_* secrets — those stay on the worker host.
+Channels: livekit (Anam agent-face) and recall (Zoom / Teams / Google Meet).
 Real wiring lands with livekitworker-idc TODO item 14 + PRESENCE-CONTROL-PLANE.md.
 """
 
@@ -17,13 +18,15 @@ PRESENCE_CONTRACT: dict[str, Any] = {
     "tracks": ["agent-face", "agent-qr", "agent-audio"],
     "topic": "identyclaw.welcome",
     "ops": ["start", "stop", "speak", "status"],
+    "channels": ["livekit", "recall"],
     "proofSource": ["demo-oracle", "agent-hola"],
 }
 
 _UNCONFIGURED_ERROR = (
     "Presence control plane not configured (IDENTYCLAW_PRESENCE_CONTROL_URL). "
-    "Install identyclaw-presence only for LiveKit/Anam agent face; "
-    "do not put ANAM_API_KEY / LiveKit API secrets in Hermes."
+    "Install identyclaw-presence for LiveKit/Anam agent-face and/or Recall.ai "
+    "meeting join (Zoom/Teams/Google Meet); do not put ANAM_API_KEY / LiveKit / "
+    "RECALL_* secrets in Hermes."
 )
 
 _DEFAULT_TIMEOUT = 15.0
@@ -127,6 +130,11 @@ def call_op(
       start  → POST {base}/start  (+ optional JSON body)
       stop   → POST {base}/stop
       speak  → POST {base}/speak  (+ text / script fields)
+
+    start body may include:
+      channel=livekit|recall (default livekit when unset)
+      meetingUrl / botName when channel=recall
+      proofSource / tokenId / room for livekit
 
     When URL unset → not_configured() contract stub.
     """

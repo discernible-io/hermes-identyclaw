@@ -1,17 +1,18 @@
 name: identyclaw-presence
 label: IdentyClaw Presence
-version: 0.1.0
+version: 0.1.1
 manifest_version: 2
 api_version: 1
 description: >
-  Optional LiveKit / Anam agent-face presence for Hermes. Thin HTTP client to the
-  worker control plane (IDENTYCLAW_PRESENCE_CONTROL_URL). Face ≠ proof — QR/MFSK
-  codecs stay in identyclaw-auth. Never stores ANAM_* or LiveKit API secrets.
-  Monorepo: discernible-io/hermes-identyclaw (subdir packages/presence).
+  Optional agent presence for Hermes: LiveKit/Anam agent-face and Recall.ai
+  meeting join (Zoom / Teams / Google Meet). Thin HTTP client to the worker
+  control plane (IDENTYCLAW_PRESENCE_CONTROL_URL). Face ≠ proof — QR/MFSK
+  codecs stay in identyclaw-auth. Never stores ANAM_*, LiveKit, or RECALL_*
+  secrets. Monorepo: discernible-io/hermes-identyclaw (subdir packages/presence).
 author: Discernible IO
 license: MIT
 homepage: https://github.com/discernible-io/hermes-identyclaw
-tags: [identity, passport, presence, livekit, anam]
+tags: [identity, passport, presence, livekit, anam, recall, zoom, teams, meet]
 provides_tools:
   - identyclaw_presence_status
   - identyclaw_presence_start
@@ -21,8 +22,8 @@ requires_env: []
 optional_env:
   - name: IDENTYCLAW_PRESENCE_CONTROL_URL
     description: >
-      Base URL of the livekitworker-idc presence control plane
-      (start|stop|speak|status). Leave unset for the contract stub.
-      Anam / LiveKit secrets stay on the worker host — never set them here.
+      Base URL of the presence control plane (start|stop|speak|status) for
+      LiveKit/Anam and/or Recall meeting join. Leave unset for the contract stub.
+      Anam / LiveKit / RECALL_* secrets stay on the worker host — never set them here.
     prompt: "Presence control plane URL (optional; leave blank for stub)"
     password: false

@@ -1,6 +1,7 @@
 # IdentyClaw Presence (Hermes plugin)
 
-Optional **LiveKit / Anam agent-face** tools for Hermes. Thin HTTP client to the
+Optional **agent presence** for Hermes: **LiveKit / Anam** agent-face **and**
+**Recall.ai** meeting join (Zoom / Teams / Google Meet). Thin HTTP client to the
 worker control plane — **Face ≠ proof**. QR / MFSK codecs stay in
 [`identyclaw-auth`](../auth).
 
@@ -8,13 +9,14 @@ Part of [`hermes-identyclaw`](https://github.com/discernible-io/hermes-identycla
 (`packages/presence`).
 
 **Core Passport does not require this package.** Install only when you want
-agent-face presence alongside auth.
+agent-face or meeting join alongside auth.
 
 | Surface | Value |
 |---------|-------|
 | Monorepo | `discernible-io/hermes-identyclaw` |
 | Subdir | `packages/presence` |
 | Plugin id | `identyclaw-presence` |
+| Version | `0.1.1` |
 
 ## Install
 
@@ -36,19 +38,32 @@ hermes plugins install /path/to/hermes-identyclaw/packages/presence --enable
 |----------|---------|------|
 | `IDENTYCLAW_PRESENCE_CONTROL_URL` | *(unset)* | Worker control-plane base. Unset → contract stub. |
 
-**Never** set `ANAM_API_KEY` or LiveKit API secrets in Hermes. Those stay on the
-[livekitworker-idc](https://github.com/discernible-io/livekitworker-idc) host.
-Real `start|stop|speak|status` wiring waits on worker TODO item 14 +
+**Never** set `ANAM_API_KEY`, LiveKit API secrets, or `RECALL_*` in Hermes. Those
+stay on the [livekitworker-idc](https://github.com/discernible-io/livekitworker-idc)
+host. Real `start|stop|speak|status` wiring waits on worker TODO item 14 +
 `docs/PRESENCE-CONTROL-PLANE.md`.
+
+## Channels
+
+| `channel` | Meaning |
+|-----------|---------|
+| `livekit` *(default)* | Join LiveKit room / publish Anam tracks (`proofSource`, `tokenId`, `room`) |
+| `recall` | Join Zoom / Teams / Google Meet via Recall.ai (`meetingUrl` required; optional `botName`) |
 
 ## Tools / CLI
 
 | Tool | CLI | Behavior |
 |------|-----|----------|
 | `identyclaw_presence_status` | `hermes presence status` | `GET {url}/status` or contract stub |
-| `identyclaw_presence_start` | `hermes presence start` | `POST {url}/start` |
+| `identyclaw_presence_start` | `hermes presence start [--channel …] [--meeting-url …]` | `POST {url}/start` |
 | `identyclaw_presence_stop` | `hermes presence stop` | `POST {url}/stop` |
 | `identyclaw_presence_speak` | `hermes presence speak --text '…'` | `POST {url}/speak` |
+
+Example (Recall, once the worker control plane is live):
+
+```bash
+hermes presence start --channel recall --meeting-url 'https://meet.google.com/abc-defg-hij'
+```
 
 ## Tests
 

@@ -5,7 +5,7 @@ Passport identity for [Hermes](https://github.com/NousResearch/hermes-agent): on
 | Package | Catalog name | Role |
 |---------|--------------|------|
 | [`packages/auth`](packages/auth) | `identyclaw-auth` | NEAR implicit enroll, host/federated API JWT, HOLA, filesign, localhost RODiT sidecar |
-| [`packages/presence`](packages/presence) | `identyclaw-presence` | Optional LiveKit/Anam agent-face (thin HTTP client; **not** required for Passport) |
+| [`packages/presence`](packages/presence) | `identyclaw-presence` | Optional LiveKit/Anam agent-face **and** Recall.ai Zoom/Teams/Meet join (thin HTTP client; **not** required for Passport) |
 | [`packages/webhooks`](packages/webhooks) | `identyclaw-webhooks` | RODiT-signed `/hooks/*` (requires auth sidecar) |
 | [`packages/a2a`](packages/a2a) | `identyclaw-a2a` | Passport A2A **beside** core `platforms/a2a` (authn-open / authz-tiered) |
 | [`packages/common`](packages/common) | — | Shared `sidecar_client` (vendored into platform packages; not a catalog entry) |
@@ -21,7 +21,7 @@ hermes identyclaw sidecar start   # IDENTYCLAW_SIDECAR_AUTOSTART defaults off
 hermes plugins install identyclaw-webhooks --enable
 # optional Passport peer stack:
 hermes plugins install identyclaw-a2a --enable
-# optional LiveKit/Anam agent-face (not required for Passport):
+# optional LiveKit/Anam face and/or Recall meeting join (not required for Passport):
 # hermes plugins install identyclaw-presence --enable
 ```
 
@@ -40,7 +40,7 @@ hermes plugins install /path/to/hermes-identyclaw/packages/auth --enable
 5. **HOLA / filesign** — CLI + agent tools (`identyclaw_*`)
 6. **Webhooks** — signed `/hooks/wake` + `/hooks/agent`
 7. **A2A** — platform `identyclaw_a2a`, tools `identyclaw_a2a_*` (no core override)
-8. **Presence (optional)** — `identyclaw-presence` tools call `IDENTYCLAW_PRESENCE_CONTROL_URL`; Face ≠ proof; Anam/LiveKit secrets stay on the worker
+8. **Presence (optional)** — `identyclaw-presence` tools call `IDENTYCLAW_PRESENCE_CONTROL_URL` (`channel=livekit|recall`); Face ≠ proof; Anam/LiveKit/`RECALL_*` secrets stay on the worker
 
 ### A2A policy (authentication ≠ authorization)
 

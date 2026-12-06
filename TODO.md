@@ -13,7 +13,7 @@ Hermes package detail (filesign): [`packages/auth/TODO.md`](packages/auth/TODO.m
 |------|--------|
 | Monorepo `packages/{auth,presence,webhooks,a2a,common}` | Catalog subdir pins; standalone repos archived/deprecated |
 | Auth **0.4.7** — presence surface removed (QR/MFSK stay) | Install `identyclaw-auth` alone → no `presence_*` tools |
-| Presence **0.1.0** — `identyclaw-presence` | Thin HTTP client; `optional_env` = `IDENTYCLAW_PRESENCE_CONTROL_URL` only |
+| Presence **0.1.1** — `identyclaw-presence` | Thin HTTP client; channels `livekit` + `recall`; `optional_env` = `IDENTYCLAW_PRESENCE_CONTROL_URL` only |
 | Auth **0.4.1** — `fetch_timestamp` / `witness_hash` / sign-hash claims | API holanonce + `POST /api/filesign/sign-hash` |
 | A2A authn-open / authz-tiered | Default stranger; `A2A_PEER_TIERS`; `A2A_TRUSTED_PEERS` → trusted alias |
 | dedalo43 agents upgraded | `hermes` (Mateo) + `hermes-cornelius` on monorepo plugins + sidecars |
@@ -29,7 +29,7 @@ Hermes package detail (filesign): [`packages/auth/TODO.md`](packages/auth/TODO.m
 | Same-host hairpin | Containers need `cornelius.dihola.io` / `mateovidal.dihola.io` → host gateway for TLS-valid peer login; public DNS to the WAN IP fails from inside the pod. `/etc/hosts` edits are ephemeral across recreate. |
 | Same-host webhooks | Hairpin makes the peer URL resolve private → RODiT `WEBHOOK_URL_BLOCKED` (SSRF guard). Use a non-hairpin path or external peer for webhook E2E. |
 | Presence package split | **Done (Hermes side).** Tools live in `packages/presence` (`identyclaw-presence`). Auth no longer registers presence. |
-| Presence tools → worker | **Partial.** Hermes client + contract stub shipped; real control-plane HTTP waits on livekitworker-idc [`TODO.md` item 14](../livekitworker-idc/TODO.md#agent-owned-livekit-presence) + [`docs/PRESENCE-CONTROL-PLANE.md`](../livekitworker-idc/docs/PRESENCE-CONTROL-PLANE.md). Secrets (`ANAM_*` / LiveKit API) stay on the worker host — never in Hermes auth or presence. |
+| Presence tools → worker | **Partial.** Hermes client + contract stub shipped (`channels`: livekit + recall); real control-plane HTTP waits on livekitworker-idc [`TODO.md` item 14](../livekitworker-idc/TODO.md#agent-owned-livekit-presence) + [`docs/PRESENCE-CONTROL-PLANE.md`](../livekitworker-idc/docs/PRESENCE-CONTROL-PLANE.md). Secrets (`ANAM_*` / LiveKit / `RECALL_*`) stay on the worker host — never in Hermes auth or presence. |
 
 ## Open — Passport for other agents (cross-runtime)
 

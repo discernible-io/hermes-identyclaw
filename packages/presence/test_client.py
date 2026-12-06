@@ -31,7 +31,9 @@ class NotConfiguredTests(unittest.TestCase):
         self.assertFalse(out["ok"])
         self.assertIn("IDENTYCLAW_PRESENCE_CONTROL_URL", out["error"])
         self.assertIn("ANAM_API_KEY", out["error"])
+        self.assertIn("RECALL_", out["error"])
         self.assertEqual(out["contract"]["ops"], ["start", "stop", "speak", "status"])
+        self.assertEqual(out["contract"]["channels"], ["livekit", "recall"])
         self.assertEqual(
             out["contract"]["tracks"],
             ["agent-face", "agent-qr", "agent-audio"],
@@ -134,6 +136,44 @@ class HttpShapeTests(unittest.TestCase):
         self.assertEqual(body["proofSource"], "agent-hola")
         self.assertEqual(body["tokenId"], "abc")
 
+    def test_start_recall_channel_body_from_tool(self):
+        captured: dict = {}
+
+        class _Resp:
+            status = 200
+
+            def read(self):
+                return b'{"started":true}'
+
+            def getcode(self):
+                return 200
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *args):
+                return False
+
+        def fake_urlopen(req, timeout=None):
+            captured["body"] = req.data
+            return _Resp()
+
+        with mock.patch("urllib.request.urlopen", side_effect=fake_urlopen):
+            payload = json.loads(
+                tools.identyclaw_presence_start(
+                    {
+                        "channel": "recall",
+                        "meeting_url": "https://meet.google.com/abc-defg-hij",
+                        "bot_name": "Mateo",
+                    }
+                )
+            )
+        self.assertTrue(payload["ok"])
+        body = json.loads(captured["body"].decode("utf-8"))
+        self.assertEqual(body["channel"], "recall")
+        self.assertEqual(body["meetingUrl"], "https://meet.google.com/abc-defg-hij")
+        self.assertEqual(body["botName"], "Mateo")
+
     def test_unreachable_returns_clear_error(self):
         def boom(req, timeout=None):
             raise urllib.error.URLError("connection refused")
@@ -143,13 +183,15 @@ class HttpShapeTests(unittest.TestCase):
         self.assertFalse(out["ok"])
         self.assertIn("unreachable", out["error"])
 
-    def test_no_anam_or_livekit_env_keys_in_client_source(self):
+    def test_no_anam_livekit_or_recall_env_keys_in_client_source(self):
         src = Path(client.__file__).read_text(encoding="utf-8")
         # Mentions in error/doc strings are fine; must not read those secrets.
         self.assertNotIn('os.environ.get("ANAM_', src)
         self.assertNotIn("os.environ.get('ANAM_", src)
         self.assertNotIn('os.environ.get("LIVEKIT_', src)
         self.assertNotIn("LIVEKIT_API", src)
+        self.assertNotIn('os.environ.get("RECALL_', src)
+        self.assertNotIn("os.environ.get('RECALL_", src)
 
 
 if __name__ == "__main__":

@@ -1,4 +1,4 @@
-"""Hermes tools for LiveKit / Anam presence (HTTP client only)."""
+"""Hermes tools for LiveKit/Anam + Recall presence (HTTP client only)."""
 
 from __future__ import annotations
 
@@ -27,12 +27,25 @@ def _control_url_arg(args: dict) -> Optional[str]:
 
 def _body_from_args(args: dict, *, include_text: bool = False) -> dict[str, Any]:
     body: dict[str, Any] = {}
-    for key in ("proof_source", "proofSource", "token_id", "tokenId", "destinatary", "room"):
+    for key in (
+        "channel",
+        "proof_source",
+        "proofSource",
+        "token_id",
+        "tokenId",
+        "destinatary",
+        "room",
+        "meeting_url",
+        "meetingUrl",
+        "bot_name",
+        "botName",
+    ):
         if args.get(key) is not None and str(args.get(key)).strip():
-            # Prefer camelCase for the worker contract.
             camel = {
                 "proof_source": "proofSource",
                 "token_id": "tokenId",
+                "meeting_url": "meetingUrl",
+                "bot_name": "botName",
             }.get(key, key)
             body[camel] = str(args[key]).strip()
     if include_text:
@@ -78,8 +91,9 @@ _CONTROL_URL_PROP = {
 _STATUS_SCHEMA = {
     "name": "identyclaw_presence_status",
     "description": (
-        "Presence control-plane status. Returns the Face≠proof contract stub when "
-        "IDENTYCLAW_PRESENCE_CONTROL_URL is unset. Anam/LiveKit secrets stay on the worker."
+        "Presence control-plane status (LiveKit/Anam and/or Recall meeting bot). "
+        "Returns the Face≠proof contract stub when IDENTYCLAW_PRESENCE_CONTROL_URL "
+        "is unset. Anam/LiveKit/RECALL secrets stay on the worker."
     ),
     "parameters": {
         "type": "object",
@@ -91,16 +105,30 @@ _STATUS_SCHEMA = {
 _START_SCHEMA = {
     "name": "identyclaw_presence_start",
     "description": (
-        "Ask the worker control plane to start agent-face presence (join room / publish tracks). "
+        "Ask the worker control plane to start presence. "
+        "channel=livekit (default): join LiveKit room / publish Anam tracks. "
+        "channel=recall: join Zoom/Teams/Google Meet via Recall.ai (meetingUrl required). "
         "Requires IDENTYCLAW_PRESENCE_CONTROL_URL. Secrets stay on the worker."
     ),
     "parameters": {
         "type": "object",
         "properties": {
             "control_url": _CONTROL_URL_PROP,
+            "channel": {
+                "type": "string",
+                "description": "livekit (default) | recall",
+            },
+            "meeting_url": {
+                "type": "string",
+                "description": "Meeting URL when channel=recall (Zoom / Teams / Google Meet)",
+            },
+            "bot_name": {
+                "type": "string",
+                "description": "Optional Recall bot display name",
+            },
             "proof_source": {
                 "type": "string",
-                "description": "demo-oracle | agent-hola",
+                "description": "demo-oracle | agent-hola (livekit channel)",
             },
             "token_id": {
                 "type": "string",
@@ -115,8 +143,8 @@ _START_SCHEMA = {
 _STOP_SCHEMA = {
     "name": "identyclaw_presence_stop",
     "description": (
-        "Ask the worker control plane to stop presence (leave room / tear down Anam). "
-        "Requires IDENTYCLAW_PRESENCE_CONTROL_URL."
+        "Ask the worker control plane to stop presence (leave LiveKit/Anam or "
+        "Recall meeting bot). Requires IDENTYCLAW_PRESENCE_CONTROL_URL."
     ),
     "parameters": {
         "type": "object",
@@ -128,7 +156,7 @@ _STOP_SCHEMA = {
 _SPEAK_SCHEMA = {
     "name": "identyclaw_presence_speak",
     "description": (
-        "Queue TTS / welcome speech on the worker presence plane. "
+        "Queue TTS / welcome speech (or meeting output) on the worker presence plane. "
         "Requires IDENTYCLAW_PRESENCE_CONTROL_URL. Face ≠ proof."
     ),
     "parameters": {

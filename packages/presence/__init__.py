@@ -1,4 +1,4 @@
-"""IdentyClaw optional LiveKit / Anam presence — thin Hermes HTTP client."""
+"""IdentyClaw optional presence — LiveKit/Anam + Recall (thin Hermes HTTP client)."""
 
 from __future__ import annotations
 
@@ -11,7 +11,7 @@ __all__ = ["register"]
 
 
 def register(ctx) -> None:
-    """Register presence_* tools, CLI, and skill. No Anam/LiveKit secrets here."""
+    """Register presence_* tools, CLI, and skill. No Anam/LiveKit/Recall secrets here."""
     try:
         from .cli import _handle, _setup_argparse
         from .tools import register_tools
@@ -27,13 +27,14 @@ def register(ctx) -> None:
     try:
         ctx.register_cli_command(
             name="presence",
-            help="IdentyClaw LiveKit/Anam presence (optional; secrets stay on worker)",
+            help="IdentyClaw presence: LiveKit/Anam or Recall meetings (secrets on worker)",
             setup_fn=_setup_argparse,
             handler_fn=_handle,
             description=(
                 "Thin client for the worker presence control plane "
-                "(IDENTYCLAW_PRESENCE_CONTROL_URL). Face ≠ proof — install only if you "
-                "want agent-face. Core Passport is identyclaw-auth alone."
+                "(IDENTYCLAW_PRESENCE_CONTROL_URL). Channels: livekit (default) and "
+                "recall (Zoom/Teams/Meet). Face ≠ proof — install only if you want "
+                "agent-face or meeting join. Core Passport is identyclaw-auth alone."
             ),
         )
     except Exception:
