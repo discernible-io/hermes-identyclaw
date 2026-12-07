@@ -213,13 +213,14 @@ class IdentyClawHooksAdapter(BasePlatformAdapter):
         platform = Platform("identyclaw_hooks")
         super().__init__(config=config, platform=platform)
         extra = getattr(config, "extra", {}) or {}
+        # Prefer profile config.extra so multi-profile hosts can differ; env is fallback.
         self.port = int(
-            os.getenv("IDENTYCLAW_HOOKS_PORT")
-            or extra.get("port")
+            extra.get("port")
+            or os.getenv("IDENTYCLAW_HOOKS_PORT")
             or _DEFAULT_PORT
         )
         self.host = (
-            os.getenv("IDENTYCLAW_HOOKS_HOST") or extra.get("host") or "127.0.0.1"
+            str(extra.get("host") or os.getenv("IDENTYCLAW_HOOKS_HOST") or "127.0.0.1")
         ).strip()
         self._httpd: Optional[ThreadingHTTPServer] = None
         self._server_thread: Optional[threading.Thread] = None

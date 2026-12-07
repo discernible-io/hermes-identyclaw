@@ -10,6 +10,7 @@ import {
   loadNearCredentials,
   loadSessionsMeta,
 } from "./paths.mjs";
+import { assertAllowedApiBaseUrl } from "./local-auth.mjs";
 import { ensureSession } from "./session.mjs";
 
 const require = createRequire(import.meta.url);
@@ -205,6 +206,7 @@ export async function verifyFile({
   nearRpcUrl = null,
   nearContractId = null,
 } = {}) {
+  baseUrl = assertAllowedApiBaseUrl(baseUrl);
   const opts = {
     path: filePath,
     hash: userHash,

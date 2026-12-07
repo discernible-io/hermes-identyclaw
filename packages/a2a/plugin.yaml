@@ -1,12 +1,12 @@
 name: identyclaw-a2a
 label: IdentyClaw A2A
 kind: platform
-version: 0.3.2
+version: 0.3.3
 description: >
-  Passport A2A for Hermes beside the bundled platforms/a2a plugin (does not
-  shadow core). Inbound Passport JWT auth (token_id identity), /api/login +
-  /api/login/timestamp for peer login_server, and identyclaw_a2a_* tools that
-  mint per-peer JWTs only for peers configured under a2a_agents. Authn-open (valid Passport JWT admits conversation); authz-tiered via A2A_PEER_TIERS (A2A_TRUSTED_PEERS deprecated alias → trusted).
+  DEV/SOURCE package — catalog ships Passport A2A inside identyclaw-webhooks
+  (packages/webhooks/a2a). Prefer installing identyclaw-webhooks only.
+  Passport A2A beside bundled platforms/a2a (no shadow). Authn-open /
+  authz-tiered; stranger tasks/get|list are peer-scoped.
 author: Discernible IO
 manifest_version: 2
 api_version: 1

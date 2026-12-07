@@ -1,5 +1,9 @@
 #!/usr/bin/env bash
 # Install/enable a systemd --user unit for the IdentyClaw auth sidecar.
+#
+# Does NOT rewrite Hermes $HERMES_HOME/.env or config.yaml (catalog review).
+# Credentials are passed via the unit Environment= lines and recorded in
+# secrets/identyclaw/plugin-state.json when possible.
 set -euo pipefail
 
 HERMES_HOME="${HERMES_HOME:-$HOME/.hermes}"
@@ -26,8 +30,14 @@ if [[ -z "${AUTH_ROOT:-}" || ! -d "$AUTH_ROOT" ]]; then
   exit 1
 fi
 
-# Pick NEAR credentials: env → single file under secrets/near-credentials
+# Pick NEAR credentials: env → .active → single file under secrets/near-credentials
 CRED="${NEAR_CREDENTIALS_FILE_PATH:-}"
+ACTIVE_MARK="$HERMES_HOME/secrets/near-credentials/.active"
+if [[ -z "$CRED" && -f "$ACTIVE_MARK" ]]; then
+  base="$(tr -d '[:space:]' <"$ACTIVE_MARK")"
+  [[ -n "$base" && -f "$HERMES_HOME/secrets/near-credentials/$base" ]] \
+    && CRED="$HERMES_HOME/secrets/near-credentials/$base"
+fi
 if [[ -z "$CRED" ]]; then
   mapfile -t creds < <(compgen -G "$HERMES_HOME/secrets/near-credentials/*.json" || true)
   if [[ ${#creds[@]} -eq 1 ]]; then
@@ -42,34 +52,47 @@ if [[ -z "$CRED" ]]; then
   fi
 fi
 
-mkdir -p "$UNIT_DIR" "$HERMES_HOME"
-ENV_FILE="$HERMES_HOME/.env"
-touch "$ENV_FILE"
-chmod 600 "$ENV_FILE"
+mkdir -p "$UNIT_DIR" "$HERMES_HOME/secrets/identyclaw"
+chmod 700 "$HERMES_HOME/secrets/identyclaw" 2>/dev/null || true
 
-# Ensure credentials path is in .env (idempotent)
-if ! grep -q '^NEAR_CREDENTIALS_FILE_PATH=' "$ENV_FILE" 2>/dev/null; then
-  echo "NEAR_CREDENTIALS_FILE_PATH=$CRED" >>"$ENV_FILE"
-else
-  # rewrite existing line
-  tmp="$(mktemp)"
-  awk -v v="$CRED" '
-    BEGIN { done=0 }
-    /^NEAR_CREDENTIALS_FILE_PATH=/ { print "NEAR_CREDENTIALS_FILE_PATH=" v; done=1; next }
-    { print }
-    END { if (!done) print "NEAR_CREDENTIALS_FILE_PATH=" v }
-  ' "$ENV_FILE" >"$tmp"
-  mv "$tmp" "$ENV_FILE"
-  chmod 600 "$ENV_FILE"
-fi
-if ! grep -q '^IDENTYCLAW_AUTH_PORT=' "$ENV_FILE" 2>/dev/null; then
-  echo "IDENTYCLAW_AUTH_PORT=$PORT" >>"$ENV_FILE"
-fi
-if ! grep -q '^HERMES_HOME=' "$ENV_FILE" 2>/dev/null; then
-  echo "HERMES_HOME=$HERMES_HOME" >>"$ENV_FILE"
-fi
+# Record credentials in plugin state (not Hermes .env).
+STATE_FILE="$HERMES_HOME/secrets/identyclaw/plugin-state.json"
+python3 - "$STATE_FILE" "$CRED" <<'PY' || true
+import json, pathlib, sys, datetime
+path = pathlib.Path(sys.argv[1])
+cred = sys.argv[2]
+state = {}
+if path.is_file():
+    try:
+        raw = json.loads(path.read_text(encoding="utf-8"))
+        if isinstance(raw, dict):
+            state = raw
+    except Exception:
+        state = {}
+state["NEAR_CREDENTIALS_FILE_PATH"] = cred
+state["updated_at"] = datetime.datetime.utcnow().isoformat() + "Z"
+path.parent.mkdir(parents=True, exist_ok=True)
+path.write_text(json.dumps(state, indent=2) + "\n", encoding="utf-8")
+try:
+    path.chmod(0o600)
+except OSError:
+    pass
+print(f"Recorded credentials in {path}")
+PY
+
+echo "Not writing Hermes .env — set via hermes/profile secrets if needed:"
+echo "  hermes config set NEAR_CREDENTIALS_FILE_PATH $CRED   # if supported"
+echo "  # or export NEAR_CREDENTIALS_FILE_PATH=$CRED for this shell / unit only"
+echo "  # IDENTYCLAW_AUTH_PORT=$PORT is set on the systemd unit below"
 
 NODE_BIN="$(command -v node)"
+# Prefer an existing env file for optional extras, but never create/rewrite it here.
+ENV_FILE="$HERMES_HOME/.env"
+ENV_FILE_LINE=""
+if [[ -f "$ENV_FILE" ]]; then
+  ENV_FILE_LINE="EnvironmentFile=-$ENV_FILE"
+fi
+
 cat >"$UNIT_DIR/$UNIT_NAME" <<EOF
 [Unit]
 Description=IdentyClaw Passport auth sidecar (localhost RODiT for Hermes A2A/webhooks)
@@ -83,7 +106,7 @@ WorkingDirectory=$AUTH_ROOT
 Environment=HERMES_HOME=$HERMES_HOME
 Environment=IDENTYCLAW_AUTH_PORT=$PORT
 Environment=NEAR_CREDENTIALS_FILE_PATH=$CRED
-EnvironmentFile=-$ENV_FILE
+$ENV_FILE_LINE
 ExecStart=$NODE_BIN $AUTH_ROOT/bin/sidecar.mjs --port $PORT
 Restart=on-failure
 RestartSec=3

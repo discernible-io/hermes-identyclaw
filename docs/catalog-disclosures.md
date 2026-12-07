@@ -1,17 +1,21 @@
 # Catalog disclosures (reviewer copy)
 
-## identyclaw-auth (`packages/auth`)
+## identyclaw-auth (`packages/auth`) — v0.4.8
 
 - Node ≥22.19 via `hermes identyclaw install-deps` (`npm ci` in the plugin directory)
 - May create NEAR credentials under `$HERMES_HOME/secrets/near-credentials/` and cache JWTs / sidecar token under `$HERMES_HOME/secrets/identyclaw/`
 - HTTPS to `https://api.identyclaw.com` + NEAR RPC; private keys never leave the host
 - Optional `on_session_start` may spawn Node sidecar on `127.0.0.1:9910` only when `IDENTYCLAW_SIDECAR_AUTOSTART=true` (**default off**)
-- Non-health sidecar routes require a per-install bearer token (`secrets/identyclaw/sidecar-token`, 0600). Read-only secret mounts must supply `IDENTYCLAW_SIDECAR_TOKEN` (`SECRETS_READONLY` otherwise)
+- Non-health sidecar routes require a per-install bearer token (`secrets/identyclaw/sidecar-token`, 0600). Read via `secret_scope` then token file. Read-only secret mounts must supply `IDENTYCLAW_SIDECAR_TOKEN` (`SECRETS_READONLY` otherwise)
+- Sidecar HTTP client refuses redirects; non-loopback `IDENTYCLAW_AUTH_HOST` needs `IDENTYCLAW_AUTH_HOST_ALLOW_NON_LOOPBACK=true`
+- Setup scripts do not rewrite Hermes `.env` / `config.yaml`; NEAR path is recorded in `plugin-state.json`
+- Agent verify tools allowlist `base` (`IDENTYCLAW_BASE_URL` / `IDENTYCLAW_ALLOWED_BASE_URLS`)
 - Sidecar health is socket `/health`, not a pidfile. API pin is `sidecar-compat.lock.json` (`SIDECAR_VERSION_MISMATCH` on skew). `hermes identyclaw selftest` separates sidecar, HOLA, and webhook-gateway failures
+- Successful `identyclaw_verify_hola` session-promotes the peer to acquaintance when Passport A2A is loaded
 - Passport mint is human checkout at purchase.identyclaw.com
 - No telemetry
 
-## identyclaw-presence (`packages/presence`)
+## identyclaw-presence (`packages/presence`) — v0.1.1
 
 - Optional beside `identyclaw-auth`; core Passport does **not** require it
 - Tools `identyclaw_presence_{status,start,stop,speak}` + CLI `hermes presence …`
@@ -21,18 +25,16 @@
 - Face ≠ proof; QR/MFSK codecs remain in auth
 - No telemetry
 
-## identyclaw-webhooks (`packages/webhooks`)
+## identyclaw-webhooks (`packages/webhooks`) — v0.3.0 (hooks + Passport A2A)
 
-- Depends on `identyclaw-auth` ≥0.4.0 + healthy sidecar
-- Local `/hooks/wake` + `/hooks/agent` (default `127.0.0.1:9911`); outbound `send_rodit_webhook` to https public hosts only
+- Depends on `identyclaw-auth` ≥0.4.8 + healthy sidecar
+- Registers **two** platforms: `identyclaw_hooks` and `identyclaw_a2a` (beside bundled `platforms/a2a`; tools `identyclaw_a2a_*`, no `tools.override`)
+- Local `/hooks/wake` + `/hooks/agent` (default `127.0.0.1:9911`); outbound `send_rodit_webhook` to https public hosts only (`hook_path` enum wake|agent)
+- Bind prefers profile `config.extra` host/port over env
 - Inbound `user_id` is the verified signer; optional `IDENTYCLAW_HOOKS_ALLOWED_USERS`
 - Treat inbound `/hooks/agent` bodies as untrusted peer content
-- No telemetry
-
-## identyclaw-a2a (`packages/a2a`) — fast-follow catalog entry
-
-- Depends on `identyclaw-auth` ≥0.4.0 + healthy sidecar
-- Platform `identyclaw_a2a` beside bundled `platforms/a2a` (tools `identyclaw_a2a_*`, no `tools.override`)
-- Authn-open: valid Passport JWT admits conversation; authz via `A2A_PEER_TIERS`
+- **A2A:** authn-open conversation for any validating Passport JWT; authz via `A2A_PEER_TIERS`
+- Default A2A bind is loopback unless `A2A_HOST` opts in (Passport mode may allow remote bind); Passport mint is human checkout — this plugin does not openly issue Passports
+- Stranger-tier inbound turns are full agent turns under Hermes tool/approval policy; strangers cannot call trusted methods; `tasks/get`/`list` are peer-scoped to the caller
 - Passport mint only for peers under `a2a_agents` (raw URLs refused)
 - Inbound A2A untrusted; no telemetry

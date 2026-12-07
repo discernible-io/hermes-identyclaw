@@ -1,24 +1,31 @@
 name: identyclaw-webhooks
-label: IdentyClaw Webhooks
+label: IdentyClaw Webhooks + Passport A2A
 kind: platform
-version: 0.2.2
+version: 0.3.0
 description: >
-  RODiT-signed webhook ingress on /hooks/wake and /hooks/agent (Ed25519 via
-  auth sidecar). Separate from Hermes HMAC /webhooks/{route}. Provides
-  send_rodit_webhook outbound tool. Monorepo: discernible-io/hermes-identyclaw (subdir packages/webhooks);
-  plugin id / install directory: identyclaw-webhooks.
+  Consolidated IdentyClaw peer platform: RODiT-signed /hooks/wake and
+  /hooks/agent (Ed25519 via auth sidecar) plus Passport A2A beside core
+  platforms/a2a (platform identyclaw_a2a, tools identyclaw_a2a_*, no
+  tools.override). Authn-open conversation for validating Passport JWTs;
+  authz-tiered via A2A_PEER_TIERS; stranger tasks/get|list are peer-scoped.
+  Monorepo: discernible-io/hermes-identyclaw (subdir packages/webhooks).
 author: Discernible IO
 manifest_version: 2
 api_version: 1
 provides_tools:
   - send_rodit_webhook
+  - identyclaw_a2a_discover
+  - identyclaw_a2a_call
+  - identyclaw_a2a_list
+  - identyclaw_a2a_history
+  - identyclaw_a2a_orchestrate
 requires_plugins:
   - id: identyclaw-auth
-    version_range: ">=0.4.0"
+    version_range: ">=0.4.8"
 requires_env: []
 optional_env:
   - name: IDENTYCLAW_HOOKS_PORT
-    description: "Listen port for /hooks/* (default 9911)."
+    description: "Listen port for /hooks/* (default 9911). Profile config.extra.port preferred when set."
     prompt: "IdentyClaw hooks port"
     password: false
   - name: IDENTYCLAW_AUTH_PORT
@@ -26,7 +33,7 @@ optional_env:
     prompt: "Auth sidecar port"
     password: false
   - name: IDENTYCLAW_HOOKS_HOST
-    description: "Bind host (default 127.0.0.1; use 0.0.0.0 behind nginx on pod network)."
+    description: "Hooks bind host (default 127.0.0.1; use 0.0.0.0 behind nginx). Profile config.extra.host preferred when set."
     prompt: "Hooks bind host"
     password: false
   - name: IDENTYCLAW_HOOKS_ALLOWED_USERS
@@ -37,3 +44,37 @@ optional_env:
     description: "Bearer token for the auth sidecar (shared with identyclaw-auth)."
     prompt: "(optional) Auth sidecar bearer token"
     password: true
+  - name: IDENTYCLAW_AUTH_HOST
+    description: "Auth sidecar host (default 127.0.0.1). Non-loopback requires IDENTYCLAW_AUTH_HOST_ALLOW_NON_LOOPBACK=true."
+    prompt: "Auth sidecar host"
+    password: false
+  - name: IDENTYCLAW_AUTH_HOST_ALLOW_NON_LOOPBACK
+    description: "Set true to allow a non-loopback IDENTYCLAW_AUTH_HOST (bearer would leave the host)."
+    prompt: "Allow non-loopback auth sidecar host? (true/false)"
+    password: false
+  - name: A2A_PUBLIC_URL
+    description: "Public HTTPS base URL (Agent Card / discovery). JWT aud comes from RoditClient."
+    prompt: "Public A2A / webhook base URL"
+    password: false
+  - name: A2A_PORT
+    description: "Inbound Passport A2A server port (default 9900)."
+    prompt: "A2A port"
+    password: false
+  - name: A2A_HOST
+    description: "A2A bind host (default loopback unless Passport mode + opt-in remote bind)."
+    prompt: "A2A bind host"
+    password: false
+  - name: A2A_PEER_TIERS
+    description: >
+      Comma-separated tokenId:tier map (stranger|acquaintance|trusted). Default
+      for unknown authenticated Passports is stranger (conversation; peer-scoped task reads).
+    prompt: "Peer tiers (tokenId:trusted,...)"
+    password: false
+  - name: A2A_TRUSTED_PEERS
+    description: "Deprecated alias — listed identities map to tier trusted."
+    prompt: "(deprecated) Trusted peer identities"
+    password: false
+  - name: A2A_ALLOW_ALL_USERS
+    description: "If true, every authenticated peer is treated as trusted (elevated methods allowed)."
+    prompt: "Treat all authenticated peers as trusted? (true/false)"
+    password: false

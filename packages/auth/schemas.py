@@ -163,7 +163,10 @@ VERIFY_HOLA = {
             },
             "base": {
                 "type": "string",
-                "description": "API base URL override",
+                "description": (
+                    "API base URL override (must be IDENTYCLAW_BASE_URL or listed in "
+                    "IDENTYCLAW_ALLOWED_BASE_URLS; defaults to api.identyclaw.com)"
+                ),
             },
             "report": {
                 "type": "boolean",
@@ -405,7 +408,10 @@ VERIFY_FILE = {
             },
             "base": {
                 "type": "string",
-                "description": "API base URL for public filesign helpers",
+                "description": (
+                    "API base URL for public filesign helpers (must be "
+                    "IDENTYCLAW_BASE_URL or IDENTYCLAW_ALLOWED_BASE_URLS)"
+                ),
             },
             "rpc": {
                 "type": "boolean",

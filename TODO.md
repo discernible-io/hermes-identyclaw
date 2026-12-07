@@ -1,9 +1,47 @@
 # hermes-identyclaw TODO
 
-**Last reviewed:** 2026-12-05  
+**Last reviewed:** 2026-12-07  
 **Scope:** Passport plugins for Hermes (this monorepo) and the **cross-runtime** plan so other agents (OpenClaw, Muse, …) use the same IdentyClaw Passport contracts.
 
 Hermes package detail (filesign): [`packages/auth/TODO.md`](packages/auth/TODO.md).
+
+---
+
+## Nous catalog review response (2026-12-07)
+
+Upstream: [hermes-agent#164051](https://github.com/NousResearch/hermes-agent/pull/164051) (auth+webhooks+presence) · [hermes-agent#164052](https://github.com/NousResearch/hermes-agent/pull/164052) (A2A). Both `CHANGES_REQUESTED` (teknium1). Reviewed pins were older (`049ae1ec` / `06b38bc1`); `main` is ahead but hygiene gaps remain.
+
+### Policy we keep
+
+- **Authn-open / authz-tiered stays.** Valid Passport JWT admits conversation; elevated methods stay tier-gated. Do **not** flip to fail-closed stranger ingress (that contradicts the Passport peer contract).
+- Harden instead: peer-scope stranger `tasks/get`/`list`, refuse redirects / non-loopback sidecar unless opted in, tighten disclosures (bind default, toolset/approvals on stranger turns).
+- Optional later: explicit opt-in flag if Nous still requires a Hermes-shaped shipping default — not the first cut.
+
+### Packaging
+
+- Accept consolidation: **one platform catalog entry** that registers webhooks + A2A (auth stays separate). Close #164052 after re-pin on #164051.
+- Prefer keeping `packages/a2a` source for tests, registering both platforms from the webhooks plugin package (or merge tree if sparse-checkout forces it).
+
+### Fix order (implement → bump versions → re-pin #164051 → close #164052)
+
+| # | Status | Work | Package |
+|---|--------|------|---------|
+| **R1** | Done | Stop rewriting Hermes `.env` / `config.yaml` in setup scripts; print `hermes config set` / `hermes plugins enable` (or call those CLIs). Keep NEAR path in `plugin-state.json`. | auth scripts |
+| **R2** | Done | Finish multi-profile NEAR hygiene: no process `os.environ["NEAR_CREDENTIALS_FILE_PATH"]` from `ensure_enrolled` (only `_child_env` / explicit CLI enroll). | auth |
+| **R3** | Done | Allowlist `base` on `verify_hola` / `verify_file` (CLI + tools) via `assertAllowedApiBaseUrl`, or drop `base` from agent schemas. | auth |
+| **R4** | Done | Read `IDENTYCLAW_SIDECAR_TOKEN` (+ host/port) through `agent.secret_scope.get_secret`, then token-file fallback. Fix once in `packages/common/sidecar_client.py` + `sync-common.sh`. | common → webhooks/a2a + auth bridge |
+| **R5** | Done | Sidecar HTTP: refuse redirects; refuse non-loopback `IDENTYCLAW_AUTH_HOST` unless operator opts in. | common |
+| **R6** | Done | Webhooks: prefer `config.extra` host/port over env; limit `hook_path` to `hooks/wake` \| `hooks/agent`. | webhooks |
+| **R7** | Done | A2A: peer-scope stranger `tasks/get`/`list`; wire `promote_peer` from HOLA verify when A2A module loaded. | a2a |
+| **R8** | Done | Consolidation: register A2A from the webhooks platform package; single catalog entry; update disclosures + README install path. | webhooks/a2a |
+| **R9** | Open | Recommended: drop `npm install` fallback (lockfile-only `npm ci`); fix any remaining autostart-default docs drift. | auth |
+| **R10** | In progress | Re-pin #164051 (auth + consolidated platform + presence); comment delta SHAs; close #164052. | catalog |
+
+### Out of scope for this pass
+
+- Cross-runtime OpenClaw/Muse work (below).
+- Changing Passport mint / purchase flow.
+- Auto-fail-closed conversation gate.
 
 ---
 

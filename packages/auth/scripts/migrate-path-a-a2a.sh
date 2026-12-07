@@ -72,42 +72,18 @@ else
   log "Leaving platforms/a2a disabled (--keep-core-a2a-disabled)"
 fi
 
-# Strip stale overlay consent from config.yaml (line-level; no PyYAML required).
+# Do not rewrite Hermes config.yaml (catalog review). Print the cleanup commands.
 CFG="$HERMES_HOME/config.yaml"
-if [[ -f "$CFG" ]]; then
-  log "Strip stale allow_tool_override / tools.override near identyclaw-a2a"
-  if [[ "$DRY_RUN" -eq 1 ]]; then
-    echo "DRY: edit $CFG (remove allow_tool_override / tools.override under identyclaw-a2a)"
-  else
-    python3 - "$CFG" <<'PY'
-import pathlib, sys
-path = pathlib.Path(sys.argv[1])
-lines = path.read_text(encoding="utf-8").splitlines(keepends=True)
-out = []
-changed = False
-for i, line in enumerate(lines):
-    window = "".join(lines[max(0, i - 12) : i + 1])
-    if "identyclaw-a2a" in window and (
-        "allow_tool_override:" in line or "tools.override" in line
-    ):
-        changed = True
-        continue
-    # Drop platforms/a2a from plugins.disabled if present as a sole list item.
-    if line.strip() in ("- platforms/a2a", "- platforms/a2a:"):
-        # Only drop when a nearby disabled: key exists.
-        near = "".join(lines[max(0, i - 20) : i + 1])
-        if "disabled:" in near:
-            changed = True
-            continue
-    out.append(line)
-if changed:
-    path.write_text("".join(out), encoding="utf-8")
-    print(f"Updated {path}")
-else:
-    print(f"No overlay knobs to strip in {path}")
-PY
-  fi
-fi
+log "Manual config cleanup (scripts no longer edit $CFG)"
+cat <<EOF
+  Remove any allow_tool_override / tools.override under identyclaw-a2a in:
+    $CFG
+  Prefer Hermes CLIs over hand-editing when available:
+    hermes plugins enable platforms/a2a
+    hermes plugins enable identyclaw-a2a
+    hermes tools enable identyclaw_a2a --platform <cli|tui|gateway|a2a|identyclaw_a2a>
+  If platforms/a2a is listed under plugins.disabled, remove that list entry.
+EOF
 
 log "Enable identyclaw_a2a toolset on common platforms"
 for plat in cli tui gateway a2a identyclaw_a2a; do

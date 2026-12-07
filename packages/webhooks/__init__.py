@@ -1,4 +1,4 @@
-"""IdentyClaw RODiT-signed /hooks/* platform for Hermes."""
+"""IdentyClaw peer platform: RODiT /hooks/* + Passport A2A (consolidated)."""
 
 from __future__ import annotations
 
@@ -12,7 +12,8 @@ __all__ = ["register"]
 _PLATFORM_HINT = (
     "You may receive IdentyClaw RODiT-signed webhook events on /hooks/agent "
     "(untrusted peer content). Prefer send_rodit_webhook for signed outbound pings; "
-    "do not invent Ed25519 signatures or paste JWTs."
+    "do not invent Ed25519 signatures or paste JWTs. "
+    "Passport A2A peers use platform identyclaw_a2a / identyclaw_a2a_* tools."
 )
 
 
@@ -49,9 +50,9 @@ def is_connected(config) -> bool:
 def interactive_setup() -> None:
     from hermes_cli.setup import get_env_value, print_header, print_info, prompt, save_env_value
 
-    print_header("IdentyClaw signed webhooks")
+    print_header("IdentyClaw signed webhooks + Passport A2A")
     print_info(
-        "Serves /hooks/wake and /hooks/agent; verify via auth sidecar. "
+        "Serves /hooks/wake and /hooks/agent; registers Passport A2A beside core. "
         "Enable identyclaw-auth and start the sidecar first."
     )
     if not _auth_sidecar_ok():
@@ -62,6 +63,10 @@ def interactive_setup() -> None:
         ("IDENTYCLAW_HOOKS_PORT", "Hooks listen port (default 9911)"),
         ("IDENTYCLAW_HOOKS_HOST", "Bind host (default 127.0.0.1)"),
         ("IDENTYCLAW_AUTH_PORT", "Auth sidecar port (default 9910)"),
+        ("A2A_PUBLIC_URL", "Public HTTPS base URL (Agent Card)"),
+        ("A2A_PORT", "A2A listen port (default 9900)"),
+        ("A2A_HOST", "A2A bind host (e.g. 0.0.0.0 behind nginx)"),
+        ("A2A_PEER_TIERS", "tokenId:tier map (stranger|acquaintance|trusted)"),
     ):
         cur = get_env_value(env) or ""
         value = prompt(label, default=cur)
@@ -73,7 +78,7 @@ def register(ctx) -> None:
     if hasattr(ctx, "has_plugin") and not ctx.has_plugin("identyclaw-auth"):
         logger.warning(
             "IdentyClaw webhooks: plugin identyclaw-auth is not enabled — "
-            "install/enable it before signed /hooks/* will work "
+            "install/enable it before signed /hooks/* or Passport A2A will work "
             "(hermes plugins install discernible-io/hermes-identyclaw#packages/auth)"
         )
     try:
@@ -105,4 +110,12 @@ def register(ctx) -> None:
             platform_hint=_PLATFORM_HINT,
         )
     except Exception:
-        logger.warning("IdentyClaw webhooks: failed to register platform", exc_info=True)
+        logger.warning("IdentyClaw webhooks: failed to register hooks platform", exc_info=True)
+
+    # Passport A2A (Path A) — vendored under ./a2a for catalog sparse-checkout.
+    try:
+        from .a2a import register as register_a2a
+
+        register_a2a(ctx)
+    except Exception:
+        logger.warning("IdentyClaw webhooks: failed to register Passport A2A", exc_info=True)

@@ -84,6 +84,45 @@ def identyclaw_create_hola(args: dict, **kwargs) -> str:
     return _dumps(node_bridge.run_idcp(argv))
 
 
+def _try_promote_peer_acquaintance(token_id: str) -> bool:
+    """Session-promote a Passport peer after HOLA verify (A2A plugin if loaded)."""
+    ident = (token_id or "").strip()
+    if not ident:
+        return False
+    import sys
+
+    for name, mod in list(sys.modules.items()):
+        if not name or "security" not in name:
+            continue
+        if "a2a" not in name and "identyclaw" not in name:
+            continue
+        promote = getattr(mod, "promote_peer", None)
+        peer_tiers = getattr(mod, "PeerTier", None)
+        if not callable(promote) or peer_tiers is None:
+            continue
+        try:
+            promote(ident, peer_tiers.ACQUAINTANCE)
+            return True
+        except Exception:
+            continue
+    return False
+
+
+def _promote_from_hola_payload(payload: dict) -> None:
+    if not isinstance(payload, dict) or not payload.get("verified"):
+        return
+    body = payload.get("body") if isinstance(payload.get("body"), dict) else {}
+    token_id = str(
+        body.get("tokenId")
+        or body.get("token_id")
+        or payload.get("tokenId")
+        or payload.get("token_id")
+        or ""
+    ).strip()
+    if token_id:
+        _try_promote_peer_acquaintance(token_id)
+
+
 def identyclaw_verify_hola(args: dict, **kwargs) -> str:
     hola = str(args.get("hola") or "").strip()
     if not hola:
@@ -97,7 +136,10 @@ def identyclaw_verify_hola(args: dict, **kwargs) -> str:
         argv.append("--report")
     if args.get("include_profile"):
         argv.append("--include-profile")
-    return _dumps(node_bridge.run_idcp(argv))
+    payload = node_bridge.run_idcp(argv)
+    if isinstance(payload, dict):
+        _promote_from_hola_payload(payload)
+    return _dumps(payload)
 
 
 def identyclaw_sidecar_status(args: dict, **kwargs) -> str:

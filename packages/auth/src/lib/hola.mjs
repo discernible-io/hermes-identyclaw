@@ -6,6 +6,7 @@ import {
   loadHolaClient,
   loadSessionsMeta,
 } from "./paths.mjs";
+import { assertAllowedApiBaseUrl } from "./local-auth.mjs";
 import { ensureSession } from "./session.mjs";
 
 const require = createRequire(import.meta.url);
@@ -15,6 +16,7 @@ export async function createHolaLine({
   baseUrl = defaultBaseUrl(),
   credentialsPath = null,
 } = {}) {
+  baseUrl = assertAllowedApiBaseUrl(baseUrl);
   let jwt = loadJwt(baseUrl);
   if (!jwt) {
     await ensureSession({ baseUrl, force: true, credentialsPath });
@@ -63,6 +65,7 @@ export async function verifyHolaLine({
   if (!hola || typeof hola !== "string") {
     throw new Error("hola string required");
   }
+  baseUrl = assertAllowedApiBaseUrl(baseUrl);
 
   const {
     verifyHola,

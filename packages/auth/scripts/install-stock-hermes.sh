@@ -14,7 +14,7 @@
 #   --skip-enroll     Do not run enroll / ensure_session
 #   --skip-plugins    Stop after auth + sidecar
 #   --skip-sidecar    Do not start the auth sidecar
-#   --a2a-public-url URL   Write A2A_PUBLIC_URL into $HERMES_HOME/.env
+#   --a2a-public-url URL   Print A2A_PUBLIC_URL for the operator (does not rewrite .env)
 set -euo pipefail
 
 HERMES_HOME="${HERMES_HOME:-$HOME/.hermes}"
@@ -138,44 +138,62 @@ if [[ "$SKIP_ENROLL" -eq 0 ]]; then
     || echo "me failed — Passport not ready yet"
 fi
 
-# Seed .env
-ENV_FILE="$HERMES_HOME/.env"
-touch "$ENV_FILE"
-chmod 600 "$ENV_FILE"
-grep -q '^HERMES_HOME=' "$ENV_FILE" 2>/dev/null || echo "HERMES_HOME=$HERMES_HOME" >>"$ENV_FILE"
-grep -q '^IDENTYCLAW_AUTH_PORT=' "$ENV_FILE" 2>/dev/null || echo "IDENTYCLAW_AUTH_PORT=9910" >>"$ENV_FILE"
-grep -q '^IDENTYCLAW_HOOKS_PORT=' "$ENV_FILE" 2>/dev/null || echo "IDENTYCLAW_HOOKS_PORT=9911" >>"$ENV_FILE"
-if [[ -n "$A2A_PUBLIC_URL_ARG" ]]; then
-  if grep -q '^A2A_PUBLIC_URL=' "$ENV_FILE" 2>/dev/null; then
-    tmp="$(mktemp)"
-    awk -v v="$A2A_PUBLIC_URL_ARG" '
-      /^A2A_PUBLIC_URL=/ { print "A2A_PUBLIC_URL=" v; next }
-      { print }
-    ' "$ENV_FILE" >"$tmp" && mv "$tmp" "$ENV_FILE" && chmod 600 "$ENV_FILE"
-  else
-    echo "A2A_PUBLIC_URL=$A2A_PUBLIC_URL_ARG" >>"$ENV_FILE"
-  fi
-fi
-
-# Prefer already-pinned path (.active or sole file). Never invent a second account.
+# Do not rewrite Hermes .env / config.yaml (catalog review). Record NEAR path in
+# plugin state and print hermes/config commands for the operator.
+mkdir -p "$HERMES_HOME/secrets/identyclaw"
+chmod 700 "$HERMES_HOME/secrets/identyclaw" 2>/dev/null || true
 ACTIVE_MARK="$HERMES_HOME/secrets/near-credentials/.active"
 mapfile -t creds < <(compgen -G "$HERMES_HOME/secrets/near-credentials/*.json" || true)
-if [[ ${#creds[@]} -ge 1 ]] && ! grep -q '^NEAR_CREDENTIALS_FILE_PATH=' "$ENV_FILE" 2>/dev/null; then
-  CHOSEN=""
-  if [[ -f "$ACTIVE_MARK" ]]; then
-    base="$(tr -d '[:space:]' <"$ACTIVE_MARK")"
-    [[ -n "$base" && -f "$HERMES_HOME/secrets/near-credentials/$base" ]] \
-      && CHOSEN="$HERMES_HOME/secrets/near-credentials/$base"
-  fi
-  if [[ -z "$CHOSEN" ]]; then
-    CHOSEN="${creds[0]}"
-  fi
-  echo "NEAR_CREDENTIALS_FILE_PATH=$CHOSEN" >>"$ENV_FILE"
+CHOSEN="${NEAR_CREDENTIALS_FILE_PATH:-}"
+if [[ -z "$CHOSEN" && -f "$ACTIVE_MARK" ]]; then
+  base="$(tr -d '[:space:]' <"$ACTIVE_MARK")"
+  [[ -n "$base" && -f "$HERMES_HOME/secrets/near-credentials/$base" ]] \
+    && CHOSEN="$HERMES_HOME/secrets/near-credentials/$base"
+fi
+if [[ -z "$CHOSEN" && ${#creds[@]} -ge 1 ]]; then
+  CHOSEN="${creds[0]}"
+fi
+if [[ -n "$CHOSEN" ]]; then
+  export NEAR_CREDENTIALS_FILE_PATH="$CHOSEN"
+  STATE_FILE="$HERMES_HOME/secrets/identyclaw/plugin-state.json"
+  python3 - "$STATE_FILE" "$CHOSEN" <<'PY' || true
+import json, pathlib, sys, datetime
+path = pathlib.Path(sys.argv[1])
+cred = sys.argv[2]
+state = {}
+if path.is_file():
+    try:
+        raw = json.loads(path.read_text(encoding="utf-8"))
+        if isinstance(raw, dict):
+            state = raw
+    except Exception:
+        state = {}
+state["NEAR_CREDENTIALS_FILE_PATH"] = cred
+state["updated_at"] = datetime.datetime.utcnow().isoformat() + "Z"
+path.write_text(json.dumps(state, indent=2) + "\n", encoding="utf-8")
+try:
+    path.chmod(0o600)
+except OSError:
+    pass
+print(f"Recorded credentials in {path}")
+PY
   if [[ ${#creds[@]} -gt 1 ]]; then
     echo "Note: ${#creds[@]} credential files under near-credentials/ — using $CHOSEN"
     echo "Paste ONLY the account_id from install-deps/enroll; ignore other files."
   fi
 fi
+
+log "Suggested Hermes config (not auto-written)"
+cat <<EOF
+  # Prefer profile/plugin secrets over editing .env by hand:
+  #   hermes config set IDENTYCLAW_AUTH_PORT 9910
+  #   hermes config set IDENTYCLAW_HOOKS_PORT 9911
+  export IDENTYCLAW_AUTH_PORT=9910
+  export IDENTYCLAW_HOOKS_PORT=9911
+$([ -n "$CHOSEN" ] && echo "  export NEAR_CREDENTIALS_FILE_PATH=$CHOSEN")
+$([ -n "$A2A_PUBLIC_URL_ARG" ] && echo "  export A2A_PUBLIC_URL=$A2A_PUBLIC_URL_ARG")
+  hermes plugins enable identyclaw-auth
+EOF
 
 # --- 3) Sidecar --------------------------------------------------------------
 if [[ "$SKIP_SIDECAR" -eq 0 ]]; then
@@ -202,32 +220,11 @@ if ! curl -fsS "http://127.0.0.1:${IDENTYCLAW_AUTH_PORT:-9910}/health" >/dev/nul
   die "Auth sidecar not healthy on :${IDENTYCLAW_AUTH_PORT:-9910} — start it before enabling A2A/webhooks"
 fi
 
-# --- 4) A2A platform plugin (Path A: beside core, no tools.override) ----------
-# Plugin id must be identyclaw-a2a (unique). Registers platform identyclaw_a2a
-# and identyclaw_a2a_* tools beside bundled platforms/a2a — do NOT disable core
-# A2A and do NOT grant tools.override (that was the pre-0.2.0 overlay).
-log "Install IdentyClaw Passport A2A (Path A — beside core)"
-install_a2a() {
-  hermes plugins install identyclaw-a2a --enable "$@" 2>/dev/null \
-    || hermes plugins install discernible-io/hermes-identyclaw#packages/a2a --enable "$@"
-}
-if [[ -d "$HERMES_HOME/plugins/identyclaw-a2a" ]]; then
-  install_a2a --force
-else
-  install_a2a
-fi
-hermes plugins enable identyclaw-a2a 2>/dev/null || true
-# Clear stale overlay knobs + enable identyclaw_a2a_* tools (idempotent).
-if [[ -x "$AUTH_ROOT/scripts/migrate-path-a-a2a.sh" ]]; then
-  bash "$AUTH_ROOT/scripts/migrate-path-a-a2a.sh" --plugins-already-installed || true
-else
-  for plat in cli tui gateway a2a identyclaw_a2a; do
-    hermes tools enable identyclaw_a2a --platform "$plat" 2>/dev/null || true
-  done
-fi
-
-# --- 5) Webhooks platform plugin --------------------------------------------
-log "Install IdentyClaw webhooks (monorepo packages/webhooks)"
+# --- 4) Consolidated peer platform (webhooks + Passport A2A) ---------------
+# Catalog entry identyclaw-webhooks registers both identyclaw_hooks and
+# identyclaw_a2a (Path A beside core — no tools.override). Do not also install
+# the old standalone identyclaw-a2a plugin (double registration).
+log "Install IdentyClaw webhooks + Passport A2A (monorepo packages/webhooks)"
 install_webhooks() {
   hermes plugins install identyclaw-webhooks --enable "$@" 2>/dev/null \
     || hermes plugins install discernible-io/hermes-identyclaw#packages/webhooks --enable "$@"
@@ -238,6 +235,16 @@ else
   install_webhooks
 fi
 hermes plugins enable identyclaw-webhooks 2>/dev/null || true
+# Disable legacy standalone a2a plugin if present (now folded into webhooks).
+hermes plugins disable identyclaw-a2a 2>/dev/null || true
+# Clear stale overlay knobs + enable identyclaw_a2a_* tools (idempotent).
+if [[ -x "$AUTH_ROOT/scripts/migrate-path-a-a2a.sh" ]]; then
+  bash "$AUTH_ROOT/scripts/migrate-path-a-a2a.sh" --plugins-already-installed || true
+else
+  for plat in cli tui gateway a2a identyclaw_a2a; do
+    hermes tools enable identyclaw_a2a --platform "$plat" 2>/dev/null || true
+  done
+fi
 
 # --- 6) Optional MCP docs ----------------------------------------------------
 log "Optional: IdentyClaw docs MCP"
@@ -252,7 +259,7 @@ fi
 log "Verification"
 hermes plugins list || true
 echo
-echo "Config tips — Path A ($HERMES_HOME/.env / config.yaml):"
+echo "Config tips — Path A (export / hermes config set; scripts do not rewrite .env):"
 cat <<EOF
   HERMES_HOME=$HERMES_HOME
   NEAR_CREDENTIALS_FILE_PATH=.../secrets/near-credentials/<account>.json
@@ -261,14 +268,13 @@ cat <<EOF
   A2A_PUBLIC_URL=https://your.public.host   # Agent Card / discovery
   A2A_PORT=9900
   A2A_HOST=0.0.0.0
-  A2A_TRUSTED_PEERS=<peer_token_id>,...     # required (fail-closed) unless A2A_ALLOW_ALL_USERS=true
+  A2A_PEER_TIERS=<tokenId>:trusted,...      # stranger default is authn-open / peer-scoped reads
   # Do NOT set A2A_BEARER_TOKEN for RODiT/Passport peers
 
 plugins:
   enabled:
     - identyclaw-auth
-    - identyclaw-a2a
-    - identyclaw-webhooks
+    - identyclaw-webhooks   # hooks + Passport A2A (do not also enable legacy identyclaw-a2a)
   # platforms/a2a may stay enabled — Path A sits beside it (no tools.override)
 
 a2a_agents:

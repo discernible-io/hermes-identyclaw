@@ -66,7 +66,15 @@ class TierPolicyTests(unittest.TestCase):
         self.assertEqual(ctx.peer_tier("unknown-passport"), PeerTier.STRANGER)
         self.assertTrue(ctx.allows_method("unknown-passport", "message/send"))
         self.assertTrue(ctx.allows_method("unknown-passport", "SendMessage"))
+        self.assertTrue(ctx.allows_method("unknown-passport", "tasks/get"))
+        self.assertTrue(ctx.must_peer_scope_tasks("unknown-passport", "tasks/list"))
+        self.assertFalse(ctx.must_peer_scope_tasks("unknown-passport", "message/send"))
         self.assertFalse(ctx.allows_method("unknown-passport", "tasks/cancel"))
+
+    def test_acquaintance_skips_peer_scope_flag(self):
+        ctx = self._ctx(peer_tiers={"known": PeerTier.ACQUAINTANCE})
+        self.assertFalse(ctx.must_peer_scope_tasks("known", "tasks/get"))
+        self.assertTrue(ctx.allows_method("known", "tasks/list"))
 
     def test_trusted_peers_alias(self):
         ctx = self._ctx(

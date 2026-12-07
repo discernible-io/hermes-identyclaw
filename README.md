@@ -6,8 +6,8 @@ Passport identity for [Hermes](https://github.com/NousResearch/hermes-agent): on
 |---------|--------------|------|
 | [`packages/auth`](packages/auth) | `identyclaw-auth` | NEAR implicit enroll, host/federated API JWT, HOLA, filesign, localhost RODiT sidecar |
 | [`packages/presence`](packages/presence) | `identyclaw-presence` | Optional LiveKit/Anam agent-face **and** Recall.ai Zoom/Teams/Meet join (thin HTTP client; **not** required for Passport) |
-| [`packages/webhooks`](packages/webhooks) | `identyclaw-webhooks` | RODiT-signed `/hooks/*` (requires auth sidecar) |
-| [`packages/a2a`](packages/a2a) | `identyclaw-a2a` | Passport A2A **beside** core `platforms/a2a` (authn-open / authz-tiered) |
+| [`packages/webhooks`](packages/webhooks) | `identyclaw-webhooks` | **Consolidated peer platform:** RODiT-signed `/hooks/*` **+** Passport A2A (`identyclaw_a2a` beside core) |
+| [`packages/a2a`](packages/a2a) | — (source only) | Editable A2A sources; vendored into `packages/webhooks/a2a` for catalog sparse-checkout |
 | [`packages/common`](packages/common) | — | Shared `sidecar_client` (vendored into platform packages; not a catalog entry) |
 
 The RODiT controller key **is** the NEAR implicit-account key — one credential for Passport protocols and chain identity.
@@ -19,16 +19,17 @@ hermes plugins install identyclaw-auth --enable
 hermes identyclaw install-deps
 hermes identyclaw sidecar start   # IDENTYCLAW_SIDECAR_AUTOSTART defaults off
 hermes plugins install identyclaw-webhooks --enable
-# optional Passport peer stack:
-hermes plugins install identyclaw-a2a --enable
 # optional LiveKit/Anam face and/or Recall meeting join (not required for Passport):
 # hermes plugins install identyclaw-presence --enable
+# Do NOT install a separate identyclaw-a2a plugin — A2A ships inside webhooks.
 ```
 
 From a clone (dev):
 
 ```bash
 hermes plugins install /path/to/hermes-identyclaw/packages/auth --enable
+bash scripts/sync-common.sh && bash scripts/sync-a2a-into-webhooks.sh
+hermes plugins install /path/to/hermes-identyclaw/packages/webhooks --enable
 ```
 
 ## Passport interface (product surface)
@@ -38,19 +39,19 @@ hermes plugins install /path/to/hermes-identyclaw/packages/auth --enable
 3. **Sidecar** — Node RODiT on `127.0.0.1:9910` (bearer token under `secrets/identyclaw/`)
 4. **Host / federated API** — `ensure_session` / JWT cache (`IDENTYCLAW_BASE_URL`, allowlist)
 5. **HOLA / filesign** — CLI + agent tools (`identyclaw_*`)
-6. **Webhooks** — signed `/hooks/wake` + `/hooks/agent`
-7. **A2A** — platform `identyclaw_a2a`, tools `identyclaw_a2a_*` (no core override)
-8. **Presence (optional)** — `identyclaw-presence` tools call `IDENTYCLAW_PRESENCE_CONTROL_URL` (`channel=livekit|recall`); Face ≠ proof; Anam/LiveKit/`RECALL_*` secrets stay on the worker
+6. **Webhooks + A2A** — signed `/hooks/*` and platform `identyclaw_a2a` / tools `identyclaw_a2a_*` (via `identyclaw-webhooks`)
+7. **Presence (optional)** — `identyclaw-presence` tools call `IDENTYCLAW_PRESENCE_CONTROL_URL` (`channel=livekit|recall`); Face ≠ proof; Anam/LiveKit/`RECALL_*` secrets stay on the worker
 
 ### A2A policy (authentication ≠ authorization)
 
 A valid RODiT Passport JWT at ingress proves who the peer is (timestamp challenge-response, no shared secret). That is enough to talk. It is not a grant to change state.
 
 - **Authentication:** any Passport JWT the sidecar accepts. There is no approved-peer bearer list at the door.
-- **Authorization:** enforced in JSON-RPC dispatch (`allows_method`), not in the prompt. `A2A_PEER_TIERS` is `tokenId:stranger|acquaintance|trusted`. An authenticated peer who is not listed is **stranger**: conversation, discovery, and read-only task gets. Cancel, push-config, and subscribe require **trusted**.
+- **Authorization:** enforced in JSON-RPC dispatch (`allows_method`), not in the prompt. `A2A_PEER_TIERS` is `tokenId:stranger|acquaintance|trusted`. An authenticated peer who is not listed is **stranger**: conversation and discovery; `tasks/get` / `tasks/list` are **peer-scoped** to the caller. Cancel, push-config, and subscribe require **trusted**.
+- Successful inbound `identyclaw_verify_hola` session-promotes the peer to **acquaintance** when the A2A module is loaded.
 - `A2A_TRUSTED_PEERS` is no longer a conversation gate. It is a **deprecated alias** that maps listed ids to the trusted tier. Existing config keeps working.
 
-What a holder of a stolen or toy token can do, if the token still validates: converse and read public/discovery surfaces. What they cannot do: state changes, outbound actions, or exec. Those sit behind the capability tiers above. Default-open ingress is not default-everything.
+What a holder of a stolen or toy token can do, if the token still validates: converse and read **their own** task records. What they cannot do: read other peers' tasks, state changes, outbound actions, or exec. Those sit behind the capability tiers above. Default-open ingress is not default-everything.
 
 Four surfaces, so they are not one mechanism:
 
@@ -67,6 +68,13 @@ Four surfaces, so they are not one mechanism:
 
 Each package has its own `plugin.yaml` version. Catalog pins the monorepo **git SHA** plus `subdir`.
 
+| Package | Version |
+|---------|---------|
+| auth | 0.4.8 |
+| webhooks (+ A2A) | 0.3.0 |
+| a2a (source) | 0.3.3 |
+| presence | 0.1.1 |
+
 ## Backlog
 
 Open work (including Passport for OpenClaw / Muse / other agents): [`TODO.md`](TODO.md).
@@ -79,7 +87,7 @@ These repositories are **archived** — use this monorepo (or the catalog names 
 |----------|-------------|
 | [`hermes-identyclaw-auth`](https://github.com/discernible-io/hermes-identyclaw-auth) | `packages/auth` / `identyclaw-auth` |
 | [`hermes-identyclaw-webhook`](https://github.com/discernible-io/hermes-identyclaw-webhook) | `packages/webhooks` / `identyclaw-webhooks` |
-| [`hermes-identyclaw-a2a`](https://github.com/discernible-io/hermes-identyclaw-a2a) | `packages/a2a` / `identyclaw-a2a` |
+| [`hermes-identyclaw-a2a`](https://github.com/discernible-io/hermes-identyclaw-a2a) | folded into `identyclaw-webhooks` (`packages/webhooks/a2a`) |
 
 Do not pin new installs at the standalone URLs. Historical SHA pins remain readable only.
 

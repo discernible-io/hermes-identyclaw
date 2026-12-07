@@ -57,6 +57,12 @@ def send_rodit_webhook(args: dict, **_: Any) -> str:
     url = str(args.get("url") or args.get("peer_url") or args.get("peerBaseUrl") or "").strip()
     text = str(args.get("text") or args.get("message") or args.get("event") or "").strip()
     hook_path = str(args.get("hook_path") or args.get("hookPath") or "hooks/wake").strip()
+    hook_path = hook_path.lstrip("/")
+    if hook_path not in {"hooks/wake", "hooks/agent"}:
+        return (
+            "Error: hook_path must be 'hooks/wake' or 'hooks/agent' "
+            f"(got {hook_path!r})"
+        )
     if not url and not peer:
         return "Error: provide 'url' (peer gateway HTTPS base) or 'peer' token_id with resolvable URL."
     if not url:
@@ -125,7 +131,8 @@ def register_tools(ctx) -> None:
                 },
                 "hook_path": {
                     "type": "string",
-                    "description": "hooks/wake (default) or hooks/agent.",
+                    "enum": ["hooks/wake", "hooks/agent"],
+                    "description": "hooks/wake (default) or hooks/agent only.",
                 },
             },
             "required": ["url"],

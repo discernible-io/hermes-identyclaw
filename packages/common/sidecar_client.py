@@ -9,15 +9,51 @@ from __future__ import annotations
 
 import json
 import os
+import socket
 import urllib.error
 import urllib.request
 from pathlib import Path
 from typing import Any, Optional
+from urllib.parse import urlparse
+
+_LOOPBACK_HOSTS = frozenset({"127.0.0.1", "localhost", "::1"})
+
+
+def _get_secret(name: str) -> str:
+    """Prefer Hermes profile secret_scope, then process env."""
+    try:
+        from agent.secret_scope import get_secret
+
+        val = get_secret(name)
+        if val is not None and str(val).strip():
+            return str(val).strip()
+    except Exception:
+        pass
+    return (os.getenv(name) or "").strip()
+
+
+def _truthy(raw: str) -> bool:
+    return (raw or "").strip().lower() in {"1", "true", "yes", "on"}
+
+
+def _assert_loopback_host(host: str) -> str:
+    """Sidecar must be loopback unless IDENTYCLAW_AUTH_HOST_ALLOW_NON_LOOPBACK."""
+    cleaned = (host or "127.0.0.1").strip() or "127.0.0.1"
+    if cleaned.lower() in _LOOPBACK_HOSTS:
+        return cleaned
+    if _truthy(_get_secret("IDENTYCLAW_AUTH_HOST_ALLOW_NON_LOOPBACK")):
+        return cleaned
+    raise ValueError(
+        f"IDENTYCLAW_AUTH_HOST={cleaned!r} is not loopback; set "
+        "IDENTYCLAW_AUTH_HOST_ALLOW_NON_LOOPBACK=true to opt in "
+        "(bearer token would otherwise leave the host)."
+    )
 
 
 def sidecar_base() -> str:
-    host = os.getenv("IDENTYCLAW_AUTH_HOST", "127.0.0.1").strip() or "127.0.0.1"
-    port = os.getenv("IDENTYCLAW_AUTH_PORT", "9910").strip() or "9910"
+    host = _assert_loopback_host(_get_secret("IDENTYCLAW_AUTH_HOST") or "127.0.0.1")
+    port = _get_secret("IDENTYCLAW_AUTH_PORT") or "9910"
+    port = port.strip() or "9910"
     return f"http://{host}:{port}"
 
 
@@ -31,9 +67,9 @@ def _hermes_home() -> Path:
     except Exception:
         pass
     raw = (
-        os.getenv("IDENTYCLAW_HOME")
-        or os.getenv("HERMES_APP_DIR")
-        or os.getenv("HERMES_HOME")
+        _get_secret("IDENTYCLAW_HOME")
+        or _get_secret("HERMES_APP_DIR")
+        or _get_secret("HERMES_HOME")
         or ""
     ).strip()
     if raw:
@@ -50,7 +86,7 @@ def _normalize_sidecar_token(raw: str) -> str:
 
 
 def sidecar_token() -> str:
-    env = _normalize_sidecar_token(os.getenv("IDENTYCLAW_SIDECAR_TOKEN") or "")
+    env = _normalize_sidecar_token(_get_secret("IDENTYCLAW_SIDECAR_TOKEN") or "")
     if env:
         return env
     path = _hermes_home() / "secrets" / "identyclaw" / "sidecar-token"
@@ -72,6 +108,23 @@ def _headers(*, auth: bool = False) -> dict[str, str]:
     return headers
 
 
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    """Refuse redirects so a bearer token cannot be forwarded off-box."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):  # noqa: ANN001
+        raise urllib.error.HTTPError(
+            newurl,
+            code,
+            f"sidecar redirect refused ({code} → {newurl})",
+            headers,
+            fp,
+        )
+
+
+def _opener() -> urllib.request.OpenerDirector:
+    return urllib.request.build_opener(_NoRedirect)
+
+
 def _post(path: str, body: dict, timeout: float = 60.0) -> dict:
     data = json.dumps(body).encode("utf-8")
     req = urllib.request.Request(
@@ -81,7 +134,7 @@ def _post(path: str, body: dict, timeout: float = 60.0) -> dict:
         method="POST",
     )
     try:
-        with urllib.request.urlopen(req, timeout=timeout) as resp:  # noqa: S310 — localhost sidecar
+        with _opener().open(req, timeout=timeout) as resp:  # noqa: S310 — localhost sidecar
             return json.loads(resp.read().decode("utf-8"))
     except urllib.error.HTTPError as e:
         try:
@@ -99,7 +152,7 @@ def _get(path: str, timeout: float = 10.0, *, auth: bool = False) -> dict:
         headers=_headers(auth=auth),
         method="GET",
     )
-    with urllib.request.urlopen(req, timeout=timeout) as resp:  # noqa: S310
+    with _opener().open(req, timeout=timeout) as resp:  # noqa: S310
         return json.loads(resp.read().decode("utf-8"))
 
 
@@ -242,7 +295,7 @@ def proxy_login(body: dict) -> tuple[int, dict]:
         method="POST",
     )
     try:
-        with urllib.request.urlopen(req, timeout=120.0) as resp:  # noqa: S310
+        with _opener().open(req, timeout=120.0) as resp:  # noqa: S310
             return resp.status, json.loads(resp.read().decode("utf-8"))
     except urllib.error.HTTPError as e:
         try:
@@ -250,3 +303,7 @@ def proxy_login(body: dict) -> tuple[int, dict]:
         except Exception:
             payload = {"error": str(e)}
         return e.code, payload
+
+
+# Keep infrequently-used stdlib imports referenced for static checkers.
+_ = (socket, urlparse)

@@ -1,13 +1,14 @@
 name: identyclaw-auth
 label: IdentyClaw Auth
-version: 0.4.7
+version: 0.4.8
 manifest_version: 2
 api_version: 1
 description: >
   IdentyClaw Passport auth for Hermes: enroll / host login (idcp), bundled
-  skill, and a localhost Node RODiT sidecar used by the A2A and signed-webhook
-  peer plugins (Path A: identyclaw-a2a sits beside core A2A; migrate-path-a-a2a.sh).
-  Node stays a plugin-owned sidecar; Python only orchestrates.
+  skill, and a localhost Node RODiT sidecar used by the consolidated peer
+  platform plugin identyclaw-webhooks (signed /hooks/* + Passport A2A beside
+  core). Setup scripts do not rewrite Hermes .env/config.yaml. Node stays a
+  plugin-owned sidecar; Python only orchestrates.
 author: Discernible IO
 license: Apache-2.0
 homepage: https://github.com/discernible-io/hermes-identyclaw

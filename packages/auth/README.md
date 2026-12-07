@@ -86,6 +86,14 @@ bash "$HERMES_HOME/plugins/identyclaw-auth/scripts/migrate-path-a-a2a.sh"
 `hermes plugins install` does **not** start a long-lived Node process by itself. Use
 `hermes identyclaw sidecar start`, session-start autostart (`IDENTYCLAW_SIDECAR_AUTOSTART`,
 default **false**), or the systemd user unit via `scripts/install-sidecar-unit.sh`.
+Setup scripts **do not rewrite** Hermes `.env` / `config.yaml` — they record the NEAR
+path in `secrets/identyclaw/plugin-state.json` and print `hermes config set` /
+`export` lines for the operator.
+
+Sidecar clients read `IDENTYCLAW_SIDECAR_TOKEN` via Hermes `secret_scope` (then the
+token file). Non-loopback `IDENTYCLAW_AUTH_HOST` requires
+`IDENTYCLAW_AUTH_HOST_ALLOW_NON_LOOPBACK=true`. Verify tools allowlist `--base` the
+same way login does (`IDENTYCLAW_BASE_URL` / `IDENTYCLAW_ALLOWED_BASE_URLS`).
 
 Sidecar health is a socket check of `GET /health` (service `hermes-identyclaw-auth`). A pidfile is not liveness. Plugin and sidecar must agree on API `v1` (`POST /v1/login_server`); a skew returns `SIDECAR_VERSION_MISMATCH` instead of a 401 cascade. The pin is `sidecar-compat.lock.json`.
 

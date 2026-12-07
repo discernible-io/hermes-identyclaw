@@ -14,7 +14,9 @@ from gateway.platforms._shared import profile_scoped as _profile_scoped
 
 logger = logging.getLogger(__name__)
 
-# Inbound JSON-RPC methods strangers may use (conversation + read-only).
+# Inbound JSON-RPC methods strangers may use (conversation + discovery).
+# tasks/get and tasks/list stay stranger-callable but are peer-scoped in the
+# adapter (non-trusted peers only see their own task records).
 _STRANGER_METHODS = frozenset(
     {
         "message/send",
@@ -27,6 +29,16 @@ _STRANGER_METHODS = frozenset(
         "ListTasks",
         "agent/getAuthenticatedExtendedCard",
         "GetAuthenticatedExtendedCard",
+    }
+)
+
+# Methods whose results must be filtered to the caller's peer id for stranger tier.
+_PEER_SCOPED_METHODS = frozenset(
+    {
+        "tasks/get",
+        "tasks/list",
+        "GetTask",
+        "ListTasks",
     }
 )
 
@@ -303,3 +315,10 @@ class PassportA2ASecurityContext:
             return True
         # Unknown methods: acquaintance+ (read-ish default); strangers refused.
         return _TIER_RANK[tier] >= _TIER_RANK[PeerTier.ACQUAINTANCE]
+
+    def must_peer_scope_tasks(self, identity: str, method: str) -> bool:
+        """True when task get/list results must be limited to the caller's peer."""
+        method = (method or "").strip()
+        if method not in _PEER_SCOPED_METHODS:
+            return False
+        return self.peer_tier(identity) == PeerTier.STRANGER

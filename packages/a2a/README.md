@@ -1,8 +1,10 @@
-# IdentyClaw Passport A2A (Hermes)
+# IdentyClaw Passport A2A (Hermes) — source package
 
-Path A platform plugin: **`identyclaw_a2a`** sits **beside** bundled `platforms/a2a` (no shadowing, no `tools.override`).
+Path A platform: **`identyclaw_a2a`** sits **beside** bundled `platforms/a2a` (no shadowing, no `tools.override`).
 
-Part of the [`hermes-identyclaw`](https://github.com/discernible-io/hermes-identyclaw) monorepo (`packages/a2a`).
+**Catalog install:** use **`identyclaw-webhooks`** (A2A is vendored under
+`packages/webhooks/a2a` via `scripts/sync-a2a-into-webhooks.sh`). This
+`packages/a2a` tree is the editable source + unit-test root.
 
 ## Policy: authn-open / authz-tiered
 
@@ -10,8 +12,8 @@ Authentication is not authorization. A valid RODiT Passport JWT at ingress prove
 
 | Tier | Who | May | May not |
 |------|-----|-----|---------|
-| `stranger` (default) | Any Passport JWT that validates | Conversation, discovery, read-only task gets | Cancel / push-config / subscribe |
-| `acquaintance` | `A2A_PEER_TIERS` or session promotion after HOLA | Broader read surface | Trusted-only methods |
+| `stranger` (default) | Any Passport JWT that validates | Conversation, discovery; **peer-scoped** `tasks/get`/`list` | Cancel / push-config / subscribe; other peers' tasks |
+| `acquaintance` | `A2A_PEER_TIERS` or session promotion after HOLA verify | Broader read surface (unscoped task reads) | Trusted-only methods |
 | `trusted` | Explicit `A2A_PEER_TIERS` / deprecated `A2A_TRUSTED_PEERS` | Full protocol surface | — (Hermes tool tiers still apply) |
 
 ```bash
@@ -30,9 +32,11 @@ Tier checks run in JSON-RPC dispatch (`allows_method`). A stranger JWT cannot re
 ## Requires
 
 1. `identyclaw-auth` enabled + `hermes identyclaw sidecar start`
-2. This package enabled as a Hermes platform plugin
+2. `identyclaw-webhooks` enabled (registers Passport A2A)
 
 ```bash
-hermes plugins install identyclaw-a2a --enable
+hermes plugins install identyclaw-webhooks --enable
 python -m unittest packages/a2a/test_peer_tiers.py   # from monorepo root
+# after editing a2a sources:
+bash scripts/sync-common.sh && bash scripts/sync-a2a-into-webhooks.sh
 ```

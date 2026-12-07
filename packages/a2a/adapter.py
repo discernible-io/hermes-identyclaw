@@ -193,7 +193,14 @@ class IdentyClawA2ARequestHandler(A2ARequestHandler):
         elif handler_name == "_rpc_tasks_subscribe":
             adapter._rpc_tasks_subscribe(self, req_id, params, agent=agent)
         else:
-            self._json(200, getattr(adapter, handler_name)(req_id, params, agent=agent))
+            result = getattr(adapter, handler_name)(req_id, params, agent=agent)
+            if (
+                isinstance(sec, PassportA2ASecurityContext)
+                and isinstance(result, dict)
+                and sec.must_peer_scope_tasks(identity, method)
+            ):
+                result = adapter._peer_scope_task_rpc(result, identity)
+            self._json(200, result)
 
 
 class IdentyClawA2AAdapter(A2AAdapter):
@@ -213,6 +220,74 @@ class IdentyClawA2AAdapter(A2AAdapter):
                 len(self._security_context.peer_tiers),
                 self._security_context.allow_all_users,
             )
+
+    def _peer_scope_task_rpc(self, result: dict, identity: str) -> dict:
+        """Limit stranger tasks/get|list to records whose peer equals the caller."""
+        from plugins.platforms.a2a import protocol
+
+        peer = (identity or "").strip()
+        if not peer or not isinstance(result, dict):
+            return result
+        # JSON-RPC envelope: {"jsonrpc","id","result"| "error"}
+        body = result.get("result")
+        if not isinstance(body, dict):
+            return result
+
+        def _peer_of_task(task: dict) -> str:
+            if not isinstance(task, dict):
+                return ""
+            meta = task.get("metadata") if isinstance(task.get("metadata"), dict) else {}
+            return str(
+                task.get("peer")
+                or meta.get("peer")
+                or meta.get("identity")
+                or ""
+            ).strip()
+
+        # tasks/list → { tasks: [...], ... }
+        if isinstance(body.get("tasks"), list):
+            scoped = []
+            for task in body["tasks"]:
+                # Prefer store record peer via task id when the wire view omits it.
+                tid = str(task.get("id") or task.get("taskId") or "").strip()
+                rec_peer = ""
+                if tid and hasattr(self, "tasks"):
+                    try:
+                        rec = self.tasks.get(tid) or {}
+                        rec_peer = str(rec.get("peer") or "").strip()
+                    except Exception:
+                        rec_peer = ""
+                if (rec_peer or _peer_of_task(task)) == peer:
+                    scoped.append(task)
+            out = dict(result)
+            new_body = dict(body)
+            new_body["tasks"] = scoped
+            if "totalSize" in new_body:
+                new_body["totalSize"] = len(scoped)
+            out["result"] = new_body
+            return out
+
+        # tasks/get → single Task object
+        tid = str(body.get("id") or body.get("taskId") or "").strip()
+        rec_peer = ""
+        if tid and hasattr(self, "tasks"):
+            try:
+                rec = self.tasks.get(tid) or {}
+                rec_peer = str(rec.get("peer") or "").strip()
+            except Exception:
+                rec_peer = ""
+        if (rec_peer or _peer_of_task(body)) != peer:
+            return {
+                "jsonrpc": result.get("jsonrpc", "2.0"),
+                "id": result.get("id"),
+                "error": {
+                    "code": protocol.ERR_TASK_NOT_FOUND
+                    if hasattr(protocol, "ERR_TASK_NOT_FOUND")
+                    else -32001,
+                    "message": f"task not found for peer '{peer}'",
+                },
+            }
+        return result
 
     def _build_card(self, public_url: Optional[str] = None, agent: Optional[dict] = None) -> dict:
         card = super()._build_card(public_url=public_url, agent=agent)

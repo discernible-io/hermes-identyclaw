@@ -40,6 +40,7 @@ _CHILD_ENV_ALLOW = {
     "IDENTYCLAW_ALLOWED_BASE_URLS",
     "IDENTYCLAW_AUTH_HOST",
     "IDENTYCLAW_AUTH_PORT",
+    "IDENTYCLAW_AUTH_HOST_ALLOW_NON_LOOPBACK",
     "IDENTYCLAW_SIDECAR_TOKEN",
     "IDENTYCLAW_SECRETS_DIR",
     "IDENTYCLAW_NODE_BIN",
@@ -59,6 +60,19 @@ _CHILD_ENV_ALLOW = {
     "SUPPRESS_NO_CONFIG_WARNING",
     "SUPPRESS_STRICTNESS_CHECK",
 }
+
+
+def _get_secret(name: str) -> str:
+    """Prefer Hermes profile secret_scope, then process env."""
+    try:
+        from agent.secret_scope import get_secret
+
+        val = get_secret(name)
+        if val is not None and str(val).strip():
+            return str(val).strip()
+    except Exception:
+        pass
+    return (os.getenv(name) or "").strip()
 
 
 def hermes_home() -> Path:
@@ -93,8 +107,15 @@ def npm_bin() -> str:
     return shutil.which("npm") or "npm"
 
 
+_LOOPBACK_HOSTS = frozenset({"127.0.0.1", "localhost", "::1"})
+
+
+def _truthy(raw: str) -> bool:
+    return (raw or "").strip().lower() in {"1", "true", "yes", "on"}
+
+
 def auth_port() -> int:
-    raw = (os.getenv("IDENTYCLAW_AUTH_PORT") or "9910").strip() or "9910"
+    raw = (_get_secret("IDENTYCLAW_AUTH_PORT") or "9910").strip() or "9910"
     try:
         return int(raw)
     except ValueError:
@@ -102,11 +123,38 @@ def auth_port() -> int:
 
 
 def auth_host() -> str:
-    return (os.getenv("IDENTYCLAW_AUTH_HOST") or "127.0.0.1").strip() or "127.0.0.1"
+    """Loopback-only unless IDENTYCLAW_AUTH_HOST_ALLOW_NON_LOOPBACK is set."""
+    cleaned = (_get_secret("IDENTYCLAW_AUTH_HOST") or "127.0.0.1").strip() or "127.0.0.1"
+    if cleaned.lower() in _LOOPBACK_HOSTS:
+        return cleaned
+    if _truthy(_get_secret("IDENTYCLAW_AUTH_HOST_ALLOW_NON_LOOPBACK")):
+        return cleaned
+    raise ValueError(
+        f"IDENTYCLAW_AUTH_HOST={cleaned!r} is not loopback; set "
+        "IDENTYCLAW_AUTH_HOST_ALLOW_NON_LOOPBACK=true to opt in "
+        "(bearer token would otherwise leave the host)."
+    )
 
 
 def sidecar_base() -> str:
     return f"http://{auth_host()}:{auth_port()}"
+
+
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    """Refuse redirects so a bearer token cannot be forwarded off-box."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):  # noqa: ANN001
+        raise urllib.error.HTTPError(
+            newurl,
+            code,
+            f"sidecar redirect refused ({code} → {newurl})",
+            headers,
+            fp,
+        )
+
+
+def _sidecar_opener() -> urllib.request.OpenerDirector:
+    return urllib.request.build_opener(_NoRedirect)
 
 
 def sidecar_autostart_enabled() -> bool:
@@ -174,7 +222,7 @@ def normalize_sidecar_token(raw: str) -> str:
 
 def load_or_create_sidecar_token() -> str:
     """Per-install bearer token for the localhost sidecar (0600 on disk)."""
-    env = normalize_sidecar_token(os.getenv("IDENTYCLAW_SIDECAR_TOKEN") or "")
+    env = normalize_sidecar_token(_get_secret("IDENTYCLAW_SIDECAR_TOKEN") or "")
     if env:
         return env
     path = sidecar_token_path()
@@ -309,8 +357,8 @@ def pin_active_near_credentials(credentials_path: str) -> Optional[str]:
 
 
 def resolve_active_near_credentials() -> Optional[str]:
-    """Pick the canonical credentials file (env → .active → sole/sorted file)."""
-    existing = (os.getenv("NEAR_CREDENTIALS_FILE_PATH") or "").strip()
+    """Pick the canonical credentials file (secret/env → .active → sole/sorted file)."""
+    existing = (_get_secret("NEAR_CREDENTIALS_FILE_PATH") or "").strip()
     if existing:
         path = Path(existing).expanduser()
         if path.is_file():
@@ -407,13 +455,12 @@ def ensure_enrolled(*, quiet: bool = False) -> dict[str, Any]:
     Never creates a second account when any ``*.json`` already exists.
     """
     candidates = list_near_credential_files()
-    existing = ensure_near_credentials_env()
+    existing = ensure_near_credentials_env(mutate_process=False)
     if existing or candidates:
         # Prefer the pinned/env path; fall back to first candidate without creating.
+        # Never mutate process env — multi-profile gateways must not share one identity.
         credentials = existing or str(candidates[0].resolve())
         if not existing:
-            os.environ["NEAR_CREDENTIALS_FILE_PATH"] = credentials
-            os.environ.setdefault("RODIT_NEAR_CREDENTIALS_SOURCE", "file")
             pin_active_near_credentials(credentials)
         account_id = None
         try:
@@ -456,7 +503,7 @@ def ensure_enrolled(*, quiet: bool = False) -> dict[str, Any]:
     if not isinstance(payload, dict):
         return {"ok": False, "error": "enroll returned unexpected payload", "raw": payload}
 
-    credentials = ensure_near_credentials_env(mutate_process=True)
+    credentials = ensure_near_credentials_env(mutate_process=False)
     if not credentials and payload.get("credentials"):
         credentials = str(payload["credentials"])
         pin_active_near_credentials(credentials)
@@ -598,7 +645,7 @@ def fetch_health(timeout: float = 2.0) -> Optional[dict[str, Any]]:
             headers=_sidecar_headers(auth=False),
             method="GET",
         )
-        with urllib.request.urlopen(req, timeout=timeout) as resp:  # noqa: S310 — localhost
+        with _sidecar_opener().open(req, timeout=timeout) as resp:  # noqa: S310 — localhost
             data = json.loads(resp.read().decode("utf-8"))
             return data if isinstance(data, dict) else None
     except Exception:
@@ -664,7 +711,7 @@ def sidecar_request(
         method=method.upper(),
     )
     try:
-        with urllib.request.urlopen(req, timeout=timeout) as resp:  # noqa: S310 — localhost
+        with _sidecar_opener().open(req, timeout=timeout) as resp:  # noqa: S310 — localhost
             return json.loads(resp.read().decode("utf-8"))
     except urllib.error.HTTPError as e:
         try:
