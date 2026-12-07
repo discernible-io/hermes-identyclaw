@@ -1,6 +1,6 @@
 # Catalog disclosures (reviewer copy)
 
-## identyclaw-auth (`packages/auth`) — v0.4.8
+## identyclaw-auth (`packages/auth`) — v0.4.9
 
 - Node ≥22.19 via `hermes identyclaw install-deps` (`npm ci` in the plugin directory)
 - May create NEAR credentials under `$HERMES_HOME/secrets/near-credentials/` and cache JWTs / sidecar token under `$HERMES_HOME/secrets/identyclaw/`
@@ -25,9 +25,9 @@
 - Face ≠ proof; QR/MFSK codecs remain in auth
 - No telemetry
 
-## identyclaw-webhooks (`packages/webhooks`) — v0.3.0 (hooks + Passport A2A)
+## identyclaw-webhooks (`packages/webhooks`) — v0.3.1 (hooks + Passport A2A)
 
-- Depends on `identyclaw-auth` ≥0.4.8 + healthy sidecar
+- Depends on `identyclaw-auth` ≥0.4.9 + healthy sidecar
 - Registers **two** platforms: `identyclaw_hooks` and `identyclaw_a2a` (beside bundled `platforms/a2a`; tools `identyclaw_a2a_*`, no `tools.override`)
 - Local `/hooks/wake` + `/hooks/agent` (default `127.0.0.1:9911`); outbound `send_rodit_webhook` to https public hosts only (`hook_path` enum wake|agent)
 - Bind prefers profile `config.extra` host/port over env

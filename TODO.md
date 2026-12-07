@@ -35,7 +35,7 @@ Upstream: [hermes-agent#164051](https://github.com/NousResearch/hermes-agent/pul
 | **R7** | Done | A2A: peer-scope stranger `tasks/get`/`list`; wire `promote_peer` from HOLA verify when A2A module loaded. | a2a |
 | **R8** | Done | Consolidation: register A2A from the webhooks platform package; single catalog entry; update disclosures + README install path. | webhooks/a2a |
 | **R9** | Open | Recommended: drop `npm install` fallback (lockfile-only `npm ci`); fix any remaining autostart-default docs drift. | auth |
-| **R10** | Done | Re-pin #164051 at monorepo `967e916` (auth 0.4.8 + webhooks 0.3.0 + presence); closed #164052. | catalog |
+| **R10** | Done | Re-pin #164051 at monorepo `967e916` (auth 0.4.9 + webhooks 0.3.1 + presence); closed #164052. | catalog |
 
 ### Out of scope for this pass
 

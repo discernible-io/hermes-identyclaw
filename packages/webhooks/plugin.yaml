@@ -1,7 +1,7 @@
 name: identyclaw-webhooks
 label: IdentyClaw Webhooks + Passport A2A
 kind: platform
-version: 0.3.0
+version: 0.3.1
 description: >
   Consolidated IdentyClaw peer platform: RODiT-signed /hooks/wake and
   /hooks/agent (Ed25519 via auth sidecar) plus Passport A2A beside core
@@ -21,7 +21,7 @@ provides_tools:
   - identyclaw_a2a_orchestrate
 requires_plugins:
   - id: identyclaw-auth
-    version_range: ">=0.4.8"
+    version_range: ">=0.4.9"
 requires_env: []
 optional_env:
   - name: IDENTYCLAW_HOOKS_PORT
