@@ -246,6 +246,9 @@ class IdentyClawHooksAdapter(BasePlatformAdapter):
             )
             return False
         self._httpd.daemon_threads = True
+        # BaseHTTPRequestHandler instances read class attrs; server.adapter alone
+        # is invisible to do_POST's self.adapter (AttributeError → nginx 502).
+        HooksRequestHandler.adapter = self
         self._httpd.adapter = self  # type: ignore[attr-defined]
         self._server_thread = threading.Thread(
             target=self._httpd.serve_forever, name="identyclaw-hooks-http", daemon=True
