@@ -7,7 +7,7 @@ description: >-
   bot as Passport possession. Requires IDENTYCLAW_PRESENCE_CONTROL_URL for real
   ops; otherwise returns the control-plane contract stub. Core Passport
   (identyclaw-auth) does not need this plugin.
-version: 0.1.1
+version: 0.1.3
 author: Discernible IO
 license: MIT
 compatibility: >-
@@ -37,12 +37,16 @@ hermes plugins install identyclaw-presence --enable
 | Tool | CLI |
 |------|-----|
 | `identyclaw_presence_status` | `hermes presence status [--control-url URL]` |
-| `identyclaw_presence_start` | `hermes presence start [--channel livekit\|recall] [--meeting-url …] [--bot-name …] [--proof-source …] [--token-id …]` |
+| `identyclaw_presence_start` | `hermes presence start [--channel livekit\|recall] [--meeting-url …] [--bot-name …] [--proof-source …] [--hola …] [--qr-url …] [--token-id …]` |
 | `identyclaw_presence_stop` | `hermes presence stop` |
 | `identyclaw_presence_speak` | `hermes presence speak --text '…'` |
 
 Channels: `livekit` (default) or `recall` (requires `meetingUrl` for Zoom /
 Teams / Google Meet).
+
+For LiveKit **agent-hola** proof: `create_hola` (identyclaw-auth) →
+`presence start --proof-source agent-hola --hola '…' --token-id …`. The worker
+encodes that HOLA (or `--qr-url`) on `agent-qr`.
 
 Set `IDENTYCLAW_PRESENCE_CONTROL_URL` to the worker control-plane base. When
 unset, tools return the contract stub (`tracks`, `ops`, `channels`,
@@ -53,3 +57,4 @@ unset, tools return the contract stub (`tracks`, `ops`, `channels`,
 - Never put `ANAM_API_KEY`, LiveKit API secrets, or `RECALL_*` in Hermes env / this plugin.
 - Secrets stay on the livekitworker-idc host; Hermes is HTTP-only.
 - Do not confuse presence with Passport enrollment, HOLA, or filesign.
+- Re-push a fresh HOLA when the previous one expires (call `start` again with a new `--hola`).

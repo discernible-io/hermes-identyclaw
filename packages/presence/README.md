@@ -16,7 +16,7 @@ agent-face or meeting join alongside auth.
 | Monorepo | `discernible-io/hermes-identyclaw` |
 | Subdir | `packages/presence` |
 | Plugin id | `identyclaw-presence` |
-| Version | `0.1.2` |
+| Version | `0.1.3` |
 
 ## Install
 
@@ -59,9 +59,14 @@ host. See worker `docs/PRESENCE-CONTROL-PLANE.md`.
 | `identyclaw_presence_stop` | `hermes presence stop` | `POST {url}/stop` |
 | `identyclaw_presence_speak` | `hermes presence speak --text '…'` | `POST {url}/speak` |
 
-Example (Recall, once the worker control plane is live):
+Examples:
 
 ```bash
+# LiveKit agent-qr from Passport HOLA (Face ≠ proof — HOLA is the trust line)
+hermes presence start --channel livekit --proof-source agent-hola \
+  --hola 'HOLA/…' --token-id YOUR_TOKEN_ID
+
+# Recall meeting join
 hermes presence start --channel recall --meeting-url 'https://meet.google.com/abc-defg-hij'
 ```
 

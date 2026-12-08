@@ -51,7 +51,7 @@ Upstream: [hermes-agent#164051](https://github.com/NousResearch/hermes-agent/pul
 |------|--------|
 | Monorepo `packages/{auth,presence,webhooks,a2a,common}` | Catalog subdir pins; standalone repos archived/deprecated |
 | Auth **0.4.7** — presence surface removed (QR/MFSK stay) | Install `identyclaw-auth` alone → no `presence_*` tools |
-| Presence **0.1.2** — `identyclaw-presence` | Thin HTTP client; channels `livekit` + `recall`; optional `IDENTYCLAW_PRESENCE_CONTROL_URL` + `IDENTYCLAW_PRESENCE_CONTROL_TOKEN` |
+| Presence **0.1.3** — `identyclaw-presence` | Thin HTTP client; channels `livekit` + `recall`; `agent-hola` push (`hola`/`qrUrl`); optional control URL + token |
 | Auth **0.4.1** — `fetch_timestamp` / `witness_hash` / sign-hash claims | API holanonce + `POST /api/filesign/sign-hash` |
 | A2A authn-open / authz-tiered | Default stranger; `A2A_PEER_TIERS`; `A2A_TRUSTED_PEERS` → trusted alias |
 | dedalo43 agents upgraded | `hermes` (Mateo) + `hermes-cornelius` on monorepo plugins + sidecars |
@@ -67,7 +67,7 @@ Upstream: [hermes-agent#164051](https://github.com/NousResearch/hermes-agent/pul
 | Same-host hairpin | Containers need `cornelius.dihola.io` / `mateovidal.dihola.io` → host gateway for TLS-valid peer login; public DNS to the WAN IP fails from inside the pod. `/etc/hosts` edits are ephemeral across recreate. |
 | Same-host webhooks | Hairpin makes the peer URL resolve private → RODiT `WEBHOOK_URL_BLOCKED` (SSRF guard). Use a non-hairpin path or external peer for webhook E2E. |
 | Presence package split | **Done (Hermes side).** Tools live in `packages/presence` (`identyclaw-presence`). Auth no longer registers presence. |
-| Presence tools → worker | **Partial.** Control plane HTTP + Recall channel landed on livekitworker-idc (item 14 tranche). Set `IDENTYCLAW_PRESENCE_CONTROL_URL` (e.g. `http://dedalo46:8787`) + optional `IDENTYCLAW_PRESENCE_CONTROL_TOKEN`. Secrets (`ANAM_*` / LiveKit / `RECALL_*`) stay on the worker. Remaining: agent-hola QR swap on the worker. |
+| Presence tools → worker | **Done (Hermes side).** Control plane + Recall + `agent-hola` HOLA/`qrUrl` push. Set `IDENTYCLAW_PRESENCE_CONTROL_URL` (+ optional token). Secrets (`ANAM_*` / LiveKit / `RECALL_*`) stay on the worker. |
 
 ## Open — Passport for other agents (cross-runtime)
 

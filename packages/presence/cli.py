@@ -49,7 +49,19 @@ def _setup_argparse(parser) -> None:
         help="Optional Recall bot display name",
     )
     p_start.add_argument("--proof-source", dest="proof_source", default=None)
+    p_start.add_argument(
+        "--hola",
+        default=None,
+        help="Passport HOLA line when --proof-source=agent-hola",
+    )
+    p_start.add_argument(
+        "--qr-url",
+        dest="qr_url",
+        default=None,
+        help="Optional offer URL (/o/{26}) instead of a HOLA deep link",
+    )
     p_start.add_argument("--token-id", dest="token_id", default=None)
+    p_start.add_argument("--destinatary", default=None)
     p_start.add_argument("--room", default=None)
 
     p_stop = subs.add_parser("stop", help="POST {control}/stop")
@@ -84,8 +96,14 @@ def _handle(args) -> None:
             body["botName"] = str(args.bot_name).strip()
         if getattr(args, "proof_source", None):
             body["proofSource"] = str(args.proof_source).strip()
+        if getattr(args, "hola", None):
+            body["hola"] = str(args.hola).strip()
+        if getattr(args, "qr_url", None):
+            body["qrUrl"] = str(args.qr_url).strip()
         if getattr(args, "token_id", None):
             body["tokenId"] = str(args.token_id).strip()
+        if getattr(args, "destinatary", None):
+            body["destinatary"] = str(args.destinatary).strip()
         if getattr(args, "room", None):
             body["room"] = str(args.room).strip()
         sys.exit(_print(client.call_op("start", control_url=control_url, body=body)))

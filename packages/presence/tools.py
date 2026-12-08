@@ -35,6 +35,11 @@ def _body_from_args(args: dict, *, include_text: bool = False) -> dict[str, Any]
         "tokenId",
         "destinatary",
         "room",
+        "hola",
+        "qr_url",
+        "qrUrl",
+        "expires_at",
+        "expiresAt",
         "meeting_url",
         "meetingUrl",
         "bot_name",
@@ -46,6 +51,8 @@ def _body_from_args(args: dict, *, include_text: bool = False) -> dict[str, Any]
                 "token_id": "tokenId",
                 "meeting_url": "meetingUrl",
                 "bot_name": "botName",
+                "qr_url": "qrUrl",
+                "expires_at": "expiresAt",
             }.get(key, key)
             body[camel] = str(args[key]).strip()
     if include_text:
@@ -130,9 +137,26 @@ _START_SCHEMA = {
                 "type": "string",
                 "description": "demo-oracle | agent-hola (livekit channel)",
             },
+            "hola": {
+                "type": "string",
+                "description": (
+                    "Passport HOLA line from create_hola when proof_source=agent-hola "
+                    "(required unless qr_url is set)"
+                ),
+            },
+            "qr_url": {
+                "type": "string",
+                "description": (
+                    "Optional short offer URL (/o/{26}) to encode instead of a HOLA deep link"
+                ),
+            },
             "token_id": {
                 "type": "string",
-                "description": "Optional Passport tokenId / destinatary for the room slot",
+                "description": "Passport tokenId expect= for the QR deep link",
+            },
+            "destinatary": {
+                "type": "string",
+                "description": "Optional destinatary pin for the verify deep link",
             },
             "room": {"type": "string", "description": "Optional LiveKit room name override"},
         },

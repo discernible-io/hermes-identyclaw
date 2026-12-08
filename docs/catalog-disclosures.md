@@ -15,11 +15,12 @@
 - Passport mint is human checkout at purchase.identyclaw.com
 - No telemetry
 
-## identyclaw-presence (`packages/presence`) — v0.1.2
+## identyclaw-presence (`packages/presence`) — v0.1.3
 
 - Optional beside `identyclaw-auth`; core Passport does **not** require it
 - Tools `identyclaw_presence_{status,start,stop,speak}` + CLI `hermes presence …`
 - Channels: `livekit` (Anam agent-face) and `recall` (Zoom / Teams / Google Meet via Recall.ai)
+- LiveKit `proofSource=agent-hola` accepts `hola` / `qrUrl` from Passport `create_hola` (worker encodes `agent-qr`)
 - Optional env: `IDENTYCLAW_PRESENCE_CONTROL_URL` (worker control plane; unset → contract stub) and `IDENTYCLAW_PRESENCE_CONTROL_TOKEN` (shared bearer with worker `PRESENCE_CONTROL_TOKEN` — not a Recall/Anam/LiveKit secret)
 - No Anam / LiveKit / Recall SDKs; never reads `ANAM_*`, LiveKit, or `RECALL_*` secrets — those stay on livekitworker-idc
 - Face ≠ proof; QR/MFSK codecs remain in auth
