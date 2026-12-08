@@ -89,6 +89,7 @@ class HttpShapeTests(unittest.TestCase):
             captured["method"] = req.get_method()
             captured["url"] = req.full_url
             captured["timeout"] = timeout
+            captured["headers"] = dict(req.header_items())
             return _Resp()
 
         with mock.patch("urllib.request.urlopen", side_effect=fake_urlopen):
@@ -99,6 +100,41 @@ class HttpShapeTests(unittest.TestCase):
         self.assertEqual(out["method"], "GET")
         self.assertEqual(out["path"], "/status")
         self.assertEqual(out["response"].get("occupancy"), 0)
+
+    def test_sends_bearer_when_control_token_set(self):
+        captured: dict = {}
+
+        class _Resp:
+            status = 200
+
+            def read(self):
+                return b'{"ok":true}'
+
+            def getcode(self):
+                return 200
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *args):
+                return False
+
+        def fake_urlopen(req, timeout=None):
+            captured["auth"] = req.get_header("Authorization")
+            return _Resp()
+
+        old = os.environ.get("IDENTYCLAW_PRESENCE_CONTROL_TOKEN")
+        os.environ["IDENTYCLAW_PRESENCE_CONTROL_TOKEN"] = "gate-token"
+        try:
+            with mock.patch("urllib.request.urlopen", side_effect=fake_urlopen):
+                out = client.call_op("status")
+        finally:
+            if old is None:
+                os.environ.pop("IDENTYCLAW_PRESENCE_CONTROL_TOKEN", None)
+            else:
+                os.environ["IDENTYCLAW_PRESENCE_CONTROL_TOKEN"] = old
+        self.assertTrue(out["ok"])
+        self.assertEqual(captured["auth"], "Bearer gate-token")
 
     def test_start_post_body_shape(self):
         captured: dict = {}

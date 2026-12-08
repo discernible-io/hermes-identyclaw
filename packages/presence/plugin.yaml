@@ -1,6 +1,6 @@
 name: identyclaw-presence
 label: IdentyClaw Presence
-version: 0.1.1
+version: 0.1.2
 manifest_version: 2
 api_version: 1
 description: >
@@ -25,5 +25,9 @@ optional_env:
       Base URL of the presence control plane (start|stop|speak|status) for
       LiveKit/Anam and/or Recall meeting join. Leave unset for the contract stub.
       Anam / LiveKit / RECALL_* secrets stay on the worker host — never set them here.
+  - name: IDENTYCLAW_PRESENCE_CONTROL_TOKEN
+    description: >
+      Optional shared bearer matching worker PRESENCE_CONTROL_TOKEN. Not a
+      Recall/Anam/LiveKit secret — only the Hermes↔worker control-plane gate.
     prompt: "Presence control plane URL (optional; leave blank for stub)"
     password: false

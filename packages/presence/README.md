@@ -16,7 +16,7 @@ agent-face or meeting join alongside auth.
 | Monorepo | `discernible-io/hermes-identyclaw` |
 | Subdir | `packages/presence` |
 | Plugin id | `identyclaw-presence` |
-| Version | `0.1.1` |
+| Version | `0.1.2` |
 
 ## Install
 
@@ -36,12 +36,12 @@ hermes plugins install /path/to/hermes-identyclaw/packages/presence --enable
 
 | Variable | Default | Role |
 |----------|---------|------|
-| `IDENTYCLAW_PRESENCE_CONTROL_URL` | *(unset)* | Worker control-plane base. Unset → contract stub. |
+| `IDENTYCLAW_PRESENCE_CONTROL_URL` | *(unset)* | Worker control-plane base (e.g. `http://dedalo46:8787`). Unset → contract stub. |
+| `IDENTYCLAW_PRESENCE_CONTROL_TOKEN` | *(unset)* | Optional bearer matching worker `PRESENCE_CONTROL_TOKEN`. |
 
 **Never** set `ANAM_API_KEY`, LiveKit API secrets, or `RECALL_*` in Hermes. Those
 stay on the [livekitworker-idc](https://github.com/discernible-io/livekitworker-idc)
-host. Real `start|stop|speak|status` wiring waits on worker TODO item 14 +
-`docs/PRESENCE-CONTROL-PLANE.md`.
+host. See worker `docs/PRESENCE-CONTROL-PLANE.md`.
 
 ## Channels
 

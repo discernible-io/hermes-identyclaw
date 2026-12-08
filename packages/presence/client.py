@@ -48,6 +48,14 @@ def not_configured(control_url_override: Optional[str] = None) -> dict[str, Any]
     }
 
 
+def _auth_headers() -> dict[str, str]:
+    """Optional shared gate with worker PRESENCE_CONTROL_TOKEN (not RECALL/Anam)."""
+    token = (os.environ.get("IDENTYCLAW_PRESENCE_CONTROL_TOKEN") or "").strip()
+    if not token:
+        return {}
+    return {"Authorization": f"Bearer {token}"}
+
+
 def _http_json(
     method: str,
     url: str,
@@ -56,7 +64,7 @@ def _http_json(
     timeout: float = _DEFAULT_TIMEOUT,
 ) -> dict[str, Any]:
     data = None
-    headers = {"Accept": "application/json"}
+    headers = {"Accept": "application/json", **_auth_headers()}
     if body is not None:
         data = json.dumps(body).encode("utf-8")
         headers["Content-Type"] = "application/json"
