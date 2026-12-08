@@ -23,7 +23,16 @@ export A2A_PEER_TIERS="abc123:trusted,def456:acquaintance"
 export A2A_TRUSTED_PEERS="abc123"
 ```
 
-Outbound unchanged: discovery via api.identyclaw.com; `identyclaw_a2a_call` mints only for peers configured under `a2a_agents`. If Passport `login_server` fails, the tool returns a mint error instead of calling the peer with an empty `Authorization` header (which used to look like peer `401` / `-32050`). A plugin/sidecar pin miss is `SIDECAR_VERSION_MISMATCH` (`POST /v1/login_server`). A dead webhook gateway is not this error — run `hermes identyclaw selftest`.
+Outbound: discovery via api.identyclaw.com; `identyclaw_a2a_call` mints only for peers configured under `a2a_agents`. If Passport `login_server` fails, the tool returns a mint error instead of calling the peer with an empty `Authorization` header (which used to look like peer `401` / `-32050`). A plugin/sidecar pin miss is `SIDECAR_VERSION_MISMATCH` (`POST /v1/login_server`). A dead webhook gateway is not this error — run `hermes identyclaw selftest`.
+
+**Retries (outbound):** `_send_task` does **one** safe retry — (1) on read/connect **timeout**, same A2A `messageId` (peer idempotency); (2) on HTTP **401**, clear JWT cache → remint → same `messageId`. There is no async poll path here: the call still blocks up to the peer `timeout` (core default **120s**). Cap hangs in config:
+
+```yaml
+a2a_agents:
+  mateo:
+    url: http://127.0.0.1:9911
+    timeout: 45   # seconds; prefer a bound that fits your turn budget
+```
 
 Tier checks run in JSON-RPC dispatch (`allows_method`). A stranger JWT cannot reach cancel, push-config, or subscribe even if the agent prompt is ignored.
 
