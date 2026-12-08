@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import logging
+import socket
 import time
 import urllib.error
 import urllib.request
@@ -34,6 +35,27 @@ _TOOLSET = "identyclaw_a2a"
 _peer_jwt_cache: dict[str, tuple[str, float]] = {}
 _JWT_CACHE_TTL = 300.0
 
+
+def _is_timeout_error(exc: BaseException) -> bool:
+    """True for urllib/socket read timeouts (safe to retry once with same messageId)."""
+    if isinstance(exc, (TimeoutError, socket.timeout)):
+        return True
+    if isinstance(exc, urllib.error.URLError):
+        reason = exc.reason
+        if isinstance(reason, (TimeoutError, socket.timeout)):
+            return True
+        if reason is not None and "timed out" in str(reason).lower():
+            return True
+    return "timed out" in str(exc).lower()
+
+
+def clear_peer_jwt_cache(peer_url: str = "") -> None:
+    """Drop cached Passport JWTs (all peers, or one base URL)."""
+    base = (peer_url or "").rstrip("/")
+    if not base:
+        _peer_jwt_cache.clear()
+        return
+    _peer_jwt_cache.pop(base, None)
 
 def _resolve_configured_peer(agent: str) -> Optional[dict]:
     """Resolve only named peers from config ``a2a_agents`` (never raw URLs)."""
@@ -115,6 +137,13 @@ def _auth_header_passport(peer: dict) -> dict:
 
 
 def _send_task(agent_label: str, peer: dict, message: str, context_id: str) -> tuple[str, str, str]:
+    """One SendMessage with at most one safe retry.
+
+    - Timeout / URL read timeout → one retry with the **same** ``messageId`` (A2A idempotency).
+    - HTTP 401 → clear JWT cache, remint, one retry with the same ``messageId``.
+    Sync wait still uses the peer ``timeout`` (default 120s); lower it per peer in config
+    if a hung peer is burning the turn budget.
+    """
     base_url = peer.get("url", "")
     headers = _auth_header_passport(peer)
     timeout = int(peer.get("timeout", _DEFAULT_TIMEOUT))
@@ -124,13 +153,15 @@ def _send_task(agent_label: str, peer: dict, message: str, context_id: str) -> t
         card = None
     ctx = context_id or protocol.new_context_id()
     safe_message = security.redact_outbound(message)
+    msg = protocol.text_message(protocol.ROLE_USER, safe_message, context_id=ctx)
+    # Freeze messageId so a timeout/401 retry is the same admission, not a second turn.
+    message_id = str(msg.get("messageId") or protocol.new_task_id())
+    msg["messageId"] = message_id
     rpc_body = {
         "jsonrpc": "2.0",
         "id": protocol.new_task_id(),
         "method": "SendMessage",
-        "params": {
-            "message": protocol.text_message(protocol.ROLE_USER, safe_message, context_id=ctx)
-        },
+        "params": {"message": msg},
     }
     from plugins.platforms.a2a.tools import _select_jsonrpc_interface
 
@@ -140,7 +171,34 @@ def _send_task(agent_label: str, peer: dict, message: str, context_id: str) -> t
         rpc_body["params"]["tenant"] = tenant
     security.audit("outbound", agent_label, rpc_body["id"], safe_message)
     protocol.persist_message(ctx, "user", safe_message, rpc_body["id"])
-    resp = _http_post_json(_rpc_url(base_url, card), rpc_body, headers, timeout)
+    rpc_url = _rpc_url(base_url, card)
+
+    def _post(hdrs: dict) -> dict:
+        return _http_post_json(rpc_url, rpc_body, hdrs, timeout)
+
+    try:
+        resp = _post(headers)
+    except urllib.error.HTTPError as e:
+        if e.code != 401:
+            raise
+        clear_peer_jwt_cache(base_url)
+        logger.info(
+            "a2a outbound 401 from %s; reminting Passport JWT and retrying once (messageId=%s)",
+            agent_label,
+            message_id,
+        )
+        headers = _auth_header_passport(peer)
+        resp = _post(headers)
+    except Exception as e:
+        if not _is_timeout_error(e):
+            raise
+        logger.info(
+            "a2a outbound timeout calling %s; retrying once with same messageId=%s",
+            agent_label,
+            message_id,
+        )
+        resp = _post(headers)
+
     if "error" in resp:
         raise ValueError(
             f"Peer '{agent_label}' returned an error: {resp['error'].get('message', resp['error'])}"
@@ -153,7 +211,6 @@ def _send_task(agent_label: str, peer: dict, message: str, context_id: str) -> t
         state = (payload.get("status") or {}).get("state", "")
     protocol.persist_message(reply_ctx, "agent", reply, rpc_body["id"])
     return reply, reply_ctx, state
-
 
 _AUTH_ERR = "Error: peer '{agent}' rejected auth (HTTP {code}). Check Passport login / sidecar."
 _HTTP_CALL_ERRORS = {
