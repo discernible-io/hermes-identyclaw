@@ -26,7 +26,7 @@
 - Face ≠ proof; QR/MFSK codecs remain in auth
 - No telemetry
 
-## identyclaw-webhooks (`packages/webhooks`) — v0.3.1 (hooks + Passport A2A)
+## identyclaw-webhooks (`packages/webhooks`) — v0.3.2 (hooks + Passport A2A)
 
 - Depends on `identyclaw-auth` ≥0.4.9 + healthy sidecar
 - Registers **two** platforms: `identyclaw_hooks` and `identyclaw_a2a` (beside bundled `platforms/a2a`; tools `identyclaw_a2a_*`, no `tools.override`)
