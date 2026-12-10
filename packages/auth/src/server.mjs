@@ -392,8 +392,15 @@ export function createAuthServer({
           endpoint === "/hooks/wake"
             ? await client.sendWakeHook(payload, peerReq, sendOptions)
             : await client.sendWebhookToEndpoint(payload, endpoint, peerReq, sendOptions);
-        return sendJson(res, sdkResult?.isValid ? 200 : 502, {
-          ok: sdkResult?.isValid === true,
+        const ok = sdkResult?.isValid === true;
+        // Distinguishable outcomes: a peer that ANSWERED with a non-2xx status
+        // (SDK WEBHOOK_PEER_HTTP_ERROR → error.peerStatus) mirrors its real
+        // status; only transport failures (DNS / refused / timeout / TLS —
+        // error.causeCode) stay 502. Blanket 502 for both hid which side broke.
+        const peerStatus = sdkResult?.error?.peerStatus;
+        const status = ok ? 200 : peerStatus || 502;
+        return sendJson(res, status, {
+          ok,
           url: `${peerBase}${endpoint}`,
           response: sdkResult,
         });

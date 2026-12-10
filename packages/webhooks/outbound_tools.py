@@ -12,8 +12,31 @@ from urllib.parse import urlparse
 logger = logging.getLogger(__name__)
 
 
+_HOOKS_AVAILABLE = True
+
+_KNOWN_HOOK_PATHS = ("/hooks/wake", "/hooks/agent")
+
+
 def _hooks_available() -> bool:
-    return True
+    return _HOOKS_AVAILABLE
+
+
+def split_hook_path(url: str) -> tuple[str, str | None]:
+    """Split a trailing hook path off a peer URL.
+
+    Returns (base_url, hook_path_suffix) where hook_path_suffix is
+    e.g. "hooks/agent" if the URL ends in a known hook path, else None.
+    Prevents the historical doubling bug
+    (``https://peer:7443/hooks/agent`` + ``hooks/wake`` →
+    ``https://peer:7443/hooks/agent/hooks/wake``).
+    """
+    parsed = urlparse(url)
+    path = parsed.path.rstrip("/")
+    for known in _KNOWN_HOOK_PATHS:
+        if path == known:
+            base = f"{parsed.scheme}://{parsed.netloc}"
+            return base, known.lstrip("/")
+    return url, None
 
 
 def _is_blocked_ip(ip: ipaddress._BaseAddress) -> bool:
@@ -56,8 +79,11 @@ def send_rodit_webhook(args: dict, **_: Any) -> str:
     peer = str(args.get("peer") or args.get("peer_id") or args.get("peerId") or "").strip()
     url = str(args.get("url") or args.get("peer_url") or args.get("peerBaseUrl") or "").strip()
     text = str(args.get("text") or args.get("message") or args.get("event") or "").strip()
-    hook_path = str(args.get("hook_path") or args.get("hookPath") or "hooks/wake").strip()
-    hook_path = hook_path.lstrip("/")
+    raw_hook_path = str(
+        args.get("hook_path") or args.get("hookPath") or ""
+    ).strip()
+    hook_path_explicit = bool(raw_hook_path)
+    hook_path = (raw_hook_path or "hooks/wake").lstrip("/")
     if hook_path not in {"hooks/wake", "hooks/agent"}:
         return (
             "Error: hook_path must be 'hooks/wake' or 'hooks/agent' "
@@ -74,6 +100,12 @@ def send_rodit_webhook(args: dict, **_: Any) -> str:
         url = assert_safe_https_url(url)
     except ValueError as e:
         return f"Error: unsafe webhook url — {e}"
+    # Normalize: a caller-supplied URL that already ends in a known hook path
+    # IS the endpoint — never append hook_path again (the historical
+    # ':7443/hooks/agent' → ':7443/hooks/agent/hooks/wake' doubling).
+    url, url_hook_path = split_hook_path(url)
+    if url_hook_path and not hook_path_explicit:
+        hook_path = url_hook_path
     if not text:
         text = "Webhook ping via send_rodit_webhook"
     try:
@@ -88,7 +120,24 @@ def send_rodit_webhook(args: dict, **_: Any) -> str:
     except Exception as e:
         return f"Error: send_rodit_webhook failed — {e}"
     ok = bool(result.get("ok"))
-    status = 200 if ok else 502
+    # Mirror the sidecar's status: peer-answered statuses (4xx/5xx) come back
+    # as _http_status; transport failures stay 502. Either way the detail now
+    # carries causeCode (ENOTFOUND / ECONNREFUSED / ETIMEDOUT / TLS) so a dead
+    # endpoint and a rejecting peer are distinguishable outcomes.
+    status = 200 if ok else (result.get("_http_status") or 502)
+    response = result.get("response") or {}
+    error_obj = (
+        response.get("error")
+        if isinstance(response, dict)
+        else None
+    ) or result.get("error") or {}
+    if not isinstance(error_obj, dict):
+        error_obj = {}
+    detail = (
+        error_obj.get("message")
+        or result.get("error")
+        or ("delivered" if ok else "failed")
+    )
     # Never echo secrets; summarize.
     return json.dumps(
         {
@@ -97,8 +146,10 @@ def send_rodit_webhook(args: dict, **_: Any) -> str:
             "url": result.get("url") or url,
             "peer": peer or None,
             "hook_path": hook_path,
-            "detail": result.get("response", {}).get("error")
-            or ("delivered" if ok else result.get("error") or "failed"),
+            "code": error_obj.get("code"),
+            "cause_code": error_obj.get("causeCode"),
+            "peer_status": error_obj.get("peerStatus"),
+            "detail": detail,
         },
         indent=2,
     )
