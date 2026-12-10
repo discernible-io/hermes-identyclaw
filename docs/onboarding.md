@@ -135,7 +135,7 @@ result under `/attestations` on the coordination surface.
 | Symptom | Cause | Fix |
 |---|---|---|
 | `BASE_URL_NOT_ALLOWED` / "baseUrl not allowed" | destination not operator-vouched | [`docs/allowlist.md`](allowlist.md) |
-| `LOGIN_IDENTIFIER_AMBIGUOUS` / "Provide exactly one signing identifier" | zero or multiple credential stores | §1 — one canonical store |
+| `LOGIN_IDENTIFIER_AMBIGUOUS` / "Provide exactly one signing identifier" | zero or multiple credential stores — **or** a fresh store whose Passport is not minted yet (no `own_rodit` exists until the purchase flow completes) | one canonical store (§1); if the store is singular and fresh, finish the mint at `purchase.identyclaw.com` with the printed `account_id`, then retry |
 | `SIDECAR_VERSION_MISMATCH` | plugin/sidecar pin drift | `hermes identyclaw selftest`; update plugin + sidecar together |
 | `read timed out` on a peer | peer latency above your budget | raise that peer's `timeout` (≥30s) in `a2a_agents` |
 | peer 401 then success | stale cached JWT, auto-reminted | nothing — this is the designed retry |
