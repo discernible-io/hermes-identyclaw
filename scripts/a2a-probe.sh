@@ -31,14 +31,26 @@ fi
 # Operator-approved fleet list (edit per fleet; mirrors the island .env line)
 export IDENTYCLAW_ALLOWED_BASE_URLS="${IDENTYCLAW_ALLOWED_BASE_URLS:-https://api.identyclaw.com,https://atelier.dihola.io:8787,https://hermes.dihola.io:8443,https://cornelius.dihola.io:88,https://mateovidal.dihola.io:8443,https://identyclaw-concierge.identyclaw.com:7443,https://identyclaw-concierge.identyclaw.com:8443,https://host.containers.internal:8443,https://host.containers.internal:9088}"
 
-# Peers hosted on THIS machine (regex) — skipped by default (hairpin)
-SAME_HOST_RE='https://(mateovidal\.dihola\.io|cornelius\.dihola\.io):'
-# same-host public URL → local endpoint that terminates TLS on this host
+# Peers hosted on THIS machine — SKIPped by default (hairpin). Detection is
+# DNS-based when HOST_PUBLIC_IP is set (peer resolves to this host's public
+# IP — durable across infra port reassignments); else falls back to the
+# dedalo43 regex. map_peer: same-host public URL → local endpoint that
+# terminates TLS on this host.
+same_host_default_re='https://(mateovidal\.dihola\.io|cornelius\.dihola\.io):'
+is_same_host() {
+  if [ -n "${HOST_PUBLIC_IP:-}" ]; then
+    local h="${1#https://}"; h="${h%%/*}"; h="${h%%:*}"
+    local ip; ip="$(getent hosts "$h" 2>/dev/null | awk '{print $1; exit}')"
+    [ -n "$ip" ] && [ "$ip" = "$HOST_PUBLIC_IP" ]
+  else
+    printf '%s' "$1" | grep -qE "$same_host_default_re"
+  fi
+}
 map_peer() {
   case "$1" in
     https://mateovidal.dihola.io:8443) echo "${LOCAL_MATEO:-https://host.containers.internal:8443}" ;;
     https://cornelius.dihola.io:88|https://cornelius.dihola.io:7443) echo "${LOCAL_CORNELIUS:-https://host.containers.internal:9088}" ;;
-    *) echo "$1" ;;
+    *) echo "${LOCAL_SELF:-}" ;;
   esac
 }
 
@@ -57,11 +69,19 @@ fi
 echo "# a2a-probe $(date -u '+%Y-%m-%d %H:%M:%SZ') — ${#args[@]} peer(s)"
 fails=0; skipped=0
 for p in "${args[@]}"; do
-  if [ $with_local -eq 0 ] && printf '%s' "$p" | grep -qE "$SAME_HOST_RE"; then
+  if [ $with_local -eq 0 ] && is_same_host "$p"; then
     echo "SKIP  $p — same-host peer (hairpin); proven by running"
     skipped=$((skipped+1)); continue
   fi
-  target="$(map_peer "$p")"
+  if [ $with_local -eq 1 ] && is_same_host "$p"; then
+    target="$(map_peer "$p")"
+    if [ -z "$target" ]; then
+      echo "SKIP  $p — same-host peer, no local endpoint (retired/unmapped)"
+      skipped=$((skipped+1)); continue
+    fi
+  else
+    target="$p"
+  fi
   out="$(timeout 60 "$IDCP_BIN" ensure_session --force --base "$target" 2>&1)"
   if printf '%s' "$out" | grep -q '"ok": true'; then
     echo "PASS  $p (via $target) — jwt minted"
