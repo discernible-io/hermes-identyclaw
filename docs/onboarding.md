@@ -57,11 +57,31 @@ public internet.
 `hermes-identyclaw-a2a` is folded into `identyclaw-webhooks`.**
 
 ```bash
-hermes plugins install identyclaw-auth --enable     # >= 0.4.9
-hermes plugins install identyclaw-webhooks --enable # /hooks/* + Passport A2A (vendored)
+hermes plugins install discernible-io/hermes-identyclaw#packages/auth --enable     # >= 0.4.9
+hermes plugins install discernible-io/hermes-identyclaw#packages/webhooks --enable # /hooks/* + Passport A2A (vendored)
 hermes identyclaw sidecar start                     # 127.0.0.1:9910
 curl -fsS http://127.0.0.1:9910/health
 ```
+
+> **Fresh-container gotchas (hit live 2026-12-10):**
+> - The bare names (`identyclaw-auth`) are **not in the default plugin catalog** —
+>   install via the `owner/repo#packages/<name>` shorthand above.
+> - A fresh gateway container dies (clean s6 shutdown, exit 0) during a plugin
+>   install at podman's default `--pids-limit=2048` — the install's git/uv/pip
+>   fan-out exhausts the PID budget. Run gateway containers with
+>   `--pids-limit=8192`.
+> - `install-deps` **creates a new NEAR implicit account** on a home with no
+>   credentials. Fleet islands don't do that: they inherit the host account via
+>   mounts — `$HERMES_HOME` is backed by `hermes-agents-app/` (or
+>   `homes/<id>/`), with `…/secrets` mounted ro and `…/secrets/identyclaw` rw.
+>   Check for an existing `secrets/near-credentials/` before creating anything.
+> - Recreating a gateway/sidecar container on a **new image is not a wipe**:
+>   homes are bind-mounted; state, sessions and plugins survive. Build the
+>   image from the repo overlay (`deploy/hermes-agent.brotli-patch.Dockerfile`
+>   on the pulled upstream base) and roll via
+>   `HERMES_IMAGE=localhost/hermes-agent:<tag> ./hermes.sh -p <profile> start`,
+>   keeping the previous image tagged for instant rollback.
+
 
 - `packages/a2a` in the monorepo is the **editable source + unit-test root**;
   it ships vendored under `packages/webhooks/a2a` via
