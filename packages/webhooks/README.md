@@ -40,6 +40,24 @@ bash "$HERMES_HOME/plugins/identyclaw-auth/scripts/install-stock-hermes.sh" \
 
 Outbound webhook tool: `send_rodit_webhook` (`hook_path` must be `hooks/wake` or `hooks/agent`).
 
+**URL handling:** a caller-supplied `url` that already ends in a known hook path
+**is** the endpoint — the tool uses its origin as the peer base and derives
+`hook_path` from it (an explicit `hook_path` argument still wins). A plain base
+keeps the `hooks/wake` default. The path is never doubled:
+`url=https://peer:7443/hooks/agent` sends to `https://peer:7443/hooks/agent`.
+
+**Distinguishable outcomes** (needs sidecar with `@rodit/rodit-auth-be` 10.1.3+):
+
+| Peer state | Tool output |
+|---|---|
+| Delivered | `"ok": true, "status": 200` |
+| Peer reachable, answered non-2xx | `"status": <peer status>` (mirrored, e.g. `401`) + `"code": "WEBHOOK_PEER_HTTP_ERROR"`, `"peer_status"` |
+| No connection (DNS / refused / timeout / TLS) | `"status": 502` + `"cause_code"` (`ENOTFOUND`, `ECONNREFUSED`, `ETIMEDOUT`, `ERR_TLS_*`) |
+
+Requires the auth sidecar redeployed with `@rodit/rodit-auth-be` **10.1.3+** —
+older sidecars collapse every failure to the same `502 WEBHOOK_SEND_ERROR
+'fetch failed'`.
+
 Passport A2A tools: `identyclaw_a2a_*`. Stranger tier may converse; `tasks/get` and
 `tasks/list` are **peer-scoped** (only the caller's tasks). Cancel / push-config /
 subscribe stay trusted-only. Successful inbound `identyclaw_verify_hola` session-promotes
