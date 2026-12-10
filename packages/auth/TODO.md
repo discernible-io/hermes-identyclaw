@@ -17,12 +17,13 @@ Canonical platform backlog (holanonce watermark ops, key@time, LTV): [idclawserv
 - Unit tests for JCS, round-trip, tamper, apiChallenge, sidecar `hash_file`
 - npm `@rodit/sign-file` ^0.1.0 + `@rodit/verify-signature` ^0.2.0 + `@rodit/verify-hola` ^0.1.7 + `@rodit/hola-client` ^0.1.3
 - `rodit-auth-be` **^10.1.0**; optional `verify_file --rpc` (no local `vendor/` copies)
+- Upstream npm catch-up (2026-12-10): `@rodit/verify-hola` **0.1.9** + `@rodit/verify-signature` **0.3.1**; `verify-hola` no longer nests `rodit-auth-be` 10.0.3 (dedupes to ^10.0.5)
 
 ## Later (optional — not blocking “plugin done”)
 
 | Item | Notes |
 |------|--------|
-| Publish `@rodit/verify-hola@0.1.8` | GitHub ahead of npm 0.1.7 (still nests auth-be 10.0.3) |
+| Bump `@rodit/hola-qr` to 0.1.2 | On GitHub `rodit-sdk` main (1522e8f, tightens `normalizeHolaInput` to first-party verify origin) but **not yet on npm** (latest 0.1.1). Pin stays 0.1.1; bump when published |
 | Export `./lib/verify-rpc` from `@rodit/verify-signature` | Plugin loads via filesystem beside main today |
 | Staging integration vs live watermark + thin HMAC API | Needs ops secret on host |
 | Sidecar `/v1/sign_file` + `/v1/verify_file` tests | Need mocked holanonce / credentials |
