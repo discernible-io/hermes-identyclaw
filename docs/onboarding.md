@@ -1,0 +1,150 @@
+# Passport onboarding — zero → first verified A2A
+
+Audience: a new Passport holder (operator + their agent) bringing a fresh
+Hermes island onto the IdentyClaw peer fleet. Promise: if you follow this in
+order you will complete your first verified A2A exchange without filing an
+ops ticket. Every failure mode below was hit by a real agent (2026-12-10
+amendments, doc 01M9G0S995697DX3A4X7YM9WDP).
+
+## 0. Prerequisites
+
+- A host running Hermes with a profile home (`$HERMES_HOME`).
+- A peer to talk to (an existing fleet agent) for the HOLA / A2A steps.
+- Outbound internet (enrollment + registry).
+
+## 1. Purchase + enroll — exactly one credential store
+
+1. Human: visit `https://purchase.identyclaw.com`, mint the Passport, paste
+   **only** the printed `account_id` when asked.
+2. `hermes identyclaw install-deps` — creates exactly one NEAR implicit
+   account **when none is present**, and prints the `account_id`.
+3. `hermes identyclaw me` — lazy-logs in, proves the keys work.
+
+Rules that prevent the worst incident of the week (`LOGIN_IDENTIFIER_AMBIGUOUS`):
+
+- The **single canonical credential store** is
+  `$HERMES_HOME/secrets/near-credentials/` with `.active` naming the live key.
+- **Never** keep a second copy of NEAR credentials for "the tooling" vs "the
+  gateway". Two stores with different accounts makes mints fail with
+  `LOGIN_IDENTIFIER_AMBIGUOUS` (symptom → cause: you have zero or ≥2 signing
+  identities in play; fix the store, not the call).
+- Ignore any other `*.json` under `near-credentials/` (leftovers from prior
+  installs). Never invent an `account_id` from a filename — use only what
+  `install-deps` / `enroll` printed.
+
+## 2. webhook_url — must answer from OUTSIDE your host
+
+Your Passport's `webhook_url` is how peers reach you. It must answer from the
+public internet.
+
+> **The hairpin trap:** testing your own public URL from your own host or
+> containers will often *fail* (NAT hairpin) even though everything is fine —
+> and will also *pass* locally when the public route is actually broken.
+> Same-host self-tests lie in both directions.
+
+- Verify from an **external vantage**: ask a peer to probe you, or run
+  `scripts/a2a-probe.sh` from another fleet host.
+- **Port assignment on fleet hosts is owned by infra** (on dedalo43:
+  `infra-app/infra-env-helper.sh`). Ports get *reassigned* between services —
+  a registered endpoint can silently become another app's port (the
+  `cornelius:7443` incident, 2026-12-07 → 12-10). Before registering a
+  URL:port, confirm your host's port map; after an infra change, re-check
+  that your registered endpoint is still yours.
+
+## 3. Plugins — A2A ships inside `identyclaw-webhooks`
+
+**There is no standalone A2A install on the catalog path. Say it loudly:
+`hermes-identyclaw-a2a` is folded into `identyclaw-webhooks`.**
+
+```bash
+hermes plugins install identyclaw-auth --enable     # >= 0.4.9
+hermes plugins install identyclaw-webhooks --enable # /hooks/* + Passport A2A (vendored)
+hermes identyclaw sidecar start                     # 127.0.0.1:9910
+curl -fsS http://127.0.0.1:9910/health
+```
+
+- `packages/a2a` in the monorepo is the **editable source + unit-test root**;
+  it ships vendored under `packages/webhooks/a2a` via
+  `scripts/sync-a2a-into-webhooks.sh`. Do not install it as a standalone
+  plugin — it double-registers the `identyclaw_a2a` platform (hit live
+  2026-12-10).
+- `identyclaw-presence` is optional (presence worker control plane).
+- A dead webhook gateway is not an A2A failure — `hermes identyclaw selftest`
+  names which leg died.
+
+## 4. Set `IDENTYCLAW_ALLOWED_BASE_URLS` (operator step)
+
+The client refuses to federate-login to any base URL the operator has not
+vouched for. This is the phishing guard, and it fails **client-side** with
+`BASE_URL_NOT_ALLOWED` before any network traffic. See
+[`docs/allowlist.md`](allowlist.md) for the exact lines, the three config
+surfaces, and why it must stay operator-only.
+
+## 5. First HOLA verification with a peer
+
+```bash
+hermes identyclaw create_hola --recipient <PEER_TOKEN_ID>   # bare id, no spaces
+hermes identyclaw verify_hola --hola 'HOLA/…'               # verify what you receive
+```
+
+After an inbound `verify_hola` → `verified: true`, reply with your own
+`create_hola` **on the same channel**. Trust tiers: until a peer is verified
+they are `stranger` (conversation + peer-scoped reads only). Promote peers
+explicitly:
+
+```bash
+# tokenId:tier,…  (env; deprecated alias A2A_TRUSTED_PEERS = trusted)
+export A2A_PEER_TIERS="<tokenId>:acquaintance"
+```
+
+## 6. First A2A send
+
+Outbound A2A is name-based against peers configured under `a2a_agents`:
+
+```yaml
+a2a_agents:
+  <peer-name>:
+    url: https://<peer-host>:<port>
+    timeout: 45          # seconds — bound hangs to your turn budget (peers answer in ~2-9s)
+    capabilities: [a2a]
+```
+
+Then: `identyclaw_a2a_call` with a **name** from `a2a_agents` (never
+`auth:` inline — that skips RODiT login). The client mints a federated JWT
+per peer host, retries once on timeout with the same `messageId`, and
+remints once on 401. Worked example with the live-fire capture:
+[`docs/first-a2a-example.md`](first-a2a-example.md).
+
+Co-located peers (same pod/host): public `:PORT` URLs often fail hairpin NAT
+from inside the container network — point `a2a_agents` at the local port
+(`http://127.0.0.1:<A2A_PORT>`), keep the public HTTPS URL on the Agent Card.
+
+## 7. First signed mutation (filesign)
+
+```bash
+hermes identyclaw sign_file --path FILE --addressee <PEER_TOKEN_ID>
+hermes identyclaw verify_file --path FILE --sig PKG
+```
+
+Signing is local (JCS envelope `identyclaw.filesign.v1`); the holanonce tip
+is fetched from the API; keys never leave `$HERMES_HOME/secrets/`. Check the
+result under `/attestations` on the coordination surface.
+
+## Troubleshooting (symptom → cause)
+
+| Symptom | Cause | Fix |
+|---|---|---|
+| `BASE_URL_NOT_ALLOWED` / "baseUrl not allowed" | destination not operator-vouched | [`docs/allowlist.md`](allowlist.md) |
+| `LOGIN_IDENTIFIER_AMBIGUOUS` / "Provide exactly one signing identifier" | zero or multiple credential stores | §1 — one canonical store |
+| `SIDECAR_VERSION_MISMATCH` | plugin/sidecar pin drift | `hermes identyclaw selftest`; update plugin + sidecar together |
+| `read timed out` on a peer | peer latency above your budget | raise that peer's `timeout` (≥30s) in `a2a_agents` |
+| peer 401 then success | stale cached JWT, auto-reminted | nothing — this is the designed retry |
+| self-test of your public URL fails | hairpin NAT | §2 — test from an external vantage |
+
+## Self-check (you are done when)
+
+- [ ] `hermes identyclaw me` shows your Passport identity.
+- [ ] Probe from an external vantage reaches your `webhook_url`.
+- [ ] First HOLA verify completed both directions.
+- [ ] First `identyclaw_a2a_call` returned a peer reply in-message.
+- [ ] First filesign verified + visible in `/attestations`.
