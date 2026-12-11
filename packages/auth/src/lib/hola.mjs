@@ -7,7 +7,7 @@ import {
   loadSessionsMeta,
 } from "./paths.mjs";
 import { assertAllowedApiBaseUrl } from "./local-auth.mjs";
-import { ensureSession } from "./session.mjs";
+import { ensureSession, isInvalidatedSessionError } from "./session.mjs";
 
 const require = createRequire(import.meta.url);
 
@@ -38,13 +38,27 @@ export async function createHolaLine({
 
   const creds = loadNearCredentials(credentialsPath);
   const { createHola } = loadHolaClient();
-  const result = await createHola({
-    baseUrl,
-    jwt,
-    nearPrivateKey: creds.nearPrivateKey,
-    tokenId,
-    recipient,
-  });
+  const mint = (token) =>
+    createHola({
+      baseUrl,
+      jwt: token,
+      nearPrivateKey: creds.nearPrivateKey,
+      tokenId,
+      recipient,
+    });
+  let result;
+  try {
+    result = await mint(jwt);
+  } catch (err) {
+    // A cached host JWT dies server-side when any second login rotates the
+    // RODiT session (sidecar restart, parallel mint). Re-login once.
+    if (!isInvalidatedSessionError(err)) {
+      throw err;
+    }
+    await ensureSession({ baseUrl, force: true, credentialsPath });
+    jwt = loadJwt(baseUrl);
+    result = await mint(jwt);
+  }
 
   return {
     ok: true,

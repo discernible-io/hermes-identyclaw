@@ -160,6 +160,19 @@ export function listSessions() {
 }
 
 /**
+ * True when the API rejected the JWT because its login session was rotated or
+ * invalidated server-side (any second login for the same RODiT — sidecar
+ * restart, parallel mint — answers 401 INVALIDATED_TOKEN / session_not_found).
+ * Callers should force a fresh ensure_session and retry once.
+ */
+export function isInvalidatedSessionError(err) {
+  const msg = String(err?.message || "");
+  return (
+    /INVALIDATED_TOKEN|session_not_found/i.test(msg) || /HTTP 401\b/.test(msg)
+  );
+}
+
+/**
  * Invalidate the host-login JWT via POST /api/logout, then drop the local cache.
  * Skips the remote call when no JWT is cached. Never remints on 401.
  */

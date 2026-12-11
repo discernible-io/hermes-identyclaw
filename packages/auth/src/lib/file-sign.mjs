@@ -11,7 +11,7 @@ import {
   loadSessionsMeta,
 } from "./paths.mjs";
 import { assertAllowedApiBaseUrl } from "./local-auth.mjs";
-import { ensureSession } from "./session.mjs";
+import { ensureSession, isInvalidatedSessionError } from "./session.mjs";
 
 const require = createRequire(import.meta.url);
 const signPkg = require("@rodit/sign-file");
@@ -99,13 +99,6 @@ export async function fetchTimestamp({
   baseUrl = defaultBaseUrl(),
   credentialsPath = null,
 } = {}) {
-  const isInvalidatedSession = (err) => {
-    const msg = String(err?.message || "");
-    return (
-      /INVALIDATED_TOKEN|session_not_found/i.test(msg) ||
-      /HTTP 401\b/.test(msg)
-    );
-  };
   const { jwt, roditId } = await ensureJwtAndRoditId({
     baseUrl,
     credentialsPath,
@@ -122,7 +115,7 @@ export async function fetchTimestamp({
   try {
     watermark = await fetchWatermark(jwt);
   } catch (err) {
-    if (!isInvalidatedSession(err)) {
+    if (!isInvalidatedSessionError(err)) {
       throw err;
     }
     await ensureSession({ baseUrl, force: true, credentialsPath });
