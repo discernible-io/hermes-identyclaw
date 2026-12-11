@@ -54,9 +54,12 @@ keeps the `hooks/wake` default. The path is never doubled:
 | Peer reachable, answered non-2xx | `"status": <peer status>` (mirrored, e.g. `401`) + `"code": "WEBHOOK_PEER_HTTP_ERROR"`, `"peer_status"` |
 | No connection (DNS / refused / timeout / TLS) | `"status": 502` + `"cause_code"` (`ENOTFOUND`, `ECONNREFUSED`, `ETIMEDOUT`, `ERR_TLS_*`) |
 
-Requires the auth sidecar redeployed with `@rodit/rodit-auth-be` **10.1.3+** —
-older sidecars collapse every failure to the same `502 WEBHOOK_SEND_ERROR
-'fetch failed'`.
+Requires the auth sidecar redeployed with `@rodit/rodit-auth-be` **10.1.5+**
+(Node 26 needs same-package `undici.fetch` for the DNS-pinning dispatcher;
+10.1.3+ adds distinguishable `causeCode` / `peerStatus`). Older sidecars
+collapse every failure to the same `502 WEBHOOK_SEND_ERROR 'fetch failed'`,
+and on Node 26 a 10.1.4-or-older pin fails client-side with
+`UND_ERR_INVALID_ARG` before any network I/O.
 
 Passport A2A tools: `identyclaw_a2a_*`. Stranger tier may converse; `tasks/get` and
 `tasks/list` are **peer-scoped** (only the caller's tasks). Cancel / push-config /

@@ -19,6 +19,7 @@ Canonical platform backlog (holanonce watermark ops, key@time, LTV): [idclawserv
 - `rodit-auth-be` **^10.1.0**; optional `verify_file --rpc` (no local `vendor/` copies)
 - Upstream npm catch-up (2026-12-10): `@rodit/verify-hola` **0.1.9** + `@rodit/verify-signature` **0.3.1**; `verify-hola` no longer nests `rodit-auth-be` 10.0.3 (dedupes to ^10.0.5)
 - Upstream npm catch-up #2 (2026-12-10): `@rodit/hola-qr` **0.1.2** (normalizeHolaInput tightens to first-party verify origin) + `@rodit/rodit-auth-be` **10.1.4**; all 8 `@rodit/*` pins at latest
+- Upstream npm catch-up #3 (2026-12-11): `@rodit/rodit-auth-be` **10.1.5** (Node 26: same-package `undici.fetch` for pinned webhook send — fixes `UND_ERR_INVALID_ARG`)
 
 ## Later (optional — not blocking “plugin done”)
 
