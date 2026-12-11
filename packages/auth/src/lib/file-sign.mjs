@@ -88,23 +88,49 @@ export async function fetchHolanonce({
  * - With hash → POST /api/filesign/sign-hash (same + optional apiHashChallenge for WITNESS)
  *
  * Does not agent-sign; use signFile / witnessFile for a detached package.
+ *
+ * The cached host JWT can be invalidated server-side at any time — any second
+ * login for the same RODiT (sidecar restart, parallel mint) rotates the
+ * session, and the API then answers 401 INVALIDATED_TOKEN / session_not_found.
+ * Retry once with a forced fresh ensure_session instead of failing the mint.
  */
 export async function fetchTimestamp({
   hash = null,
   baseUrl = defaultBaseUrl(),
   credentialsPath = null,
 } = {}) {
+  const isInvalidatedSession = (err) => {
+    const msg = String(err?.message || "");
+    return (
+      /INVALIDATED_TOKEN|session_not_found/i.test(msg) ||
+      /HTTP 401\b/.test(msg)
+    );
+  };
   const { jwt, roditId } = await ensureJwtAndRoditId({
     baseUrl,
     credentialsPath,
   });
+  const fetchWatermark = (token) =>
+    hash
+      ? signPkg.fetchSignHash({
+          baseUrl,
+          jwt: token,
+          hash: validateSha256Hex(hash),
+        })
+      : signPkg.fetchHolanonce({ baseUrl, jwt: token });
+  let watermark;
+  try {
+    watermark = await fetchWatermark(jwt);
+  } catch (err) {
+    if (!isInvalidatedSession(err)) {
+      throw err;
+    }
+    await ensureSession({ baseUrl, force: true, credentialsPath });
+    const fresh = await ensureJwtAndRoditId({ baseUrl, credentialsPath });
+    watermark = await fetchWatermark(fresh.jwt);
+  }
   if (hash) {
     const digest = validateSha256Hex(hash);
-    const watermark = await signPkg.fetchSignHash({
-      baseUrl,
-      jwt,
-      hash: digest,
-    });
     return {
       ok: true,
       source: "sign-hash",
@@ -113,7 +139,6 @@ export async function fetchTimestamp({
       watermark,
     };
   }
-  const watermark = await signPkg.fetchHolanonce({ baseUrl, jwt });
   return {
     ok: true,
     source: "holanonce16ts",
