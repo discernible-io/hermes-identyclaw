@@ -6,12 +6,14 @@ Wants=network-online.target
 
 [Service]
 Type=simple
-# Prefer scripts/install-sidecar-unit.sh which rewrites WorkingDirectory for this host.
+# Prefer scripts/install-sidecar-unit.sh which rewrites WorkingDirectory / NEAR path for this host.
+# Do not EnvironmentFile Hermes .env — pass only sidecar needs via Environment= (catalog review).
 WorkingDirectory=%h/.hermes/plugins/identyclaw-auth
 Environment=HERMES_HOME=%h/.hermes
 Environment=IDENTYCLAW_AUTH_PORT=9910
-EnvironmentFile=-%h/.hermes/.env
-# NEAR_CREDENTIALS_FILE_PATH must be set in ~/.hermes/.env (or override here).
+# Set NEAR_CREDENTIALS_FILE_PATH to the enrolled account JSON under secrets/near-credentials/.
+# Environment=NEAR_CREDENTIALS_FILE_PATH=%h/.hermes/secrets/near-credentials/<account>.json
+# Bearer: secrets/identyclaw/sidecar-token (file) or IDENTYCLAW_SIDECAR_TOKEN.
 ExecStart=/usr/bin/env node ./bin/sidecar.mjs --port ${IDENTYCLAW_AUTH_PORT}
 Restart=on-failure
 RestartSec=3

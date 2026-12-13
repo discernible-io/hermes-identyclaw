@@ -86,12 +86,9 @@ echo "  # or export NEAR_CREDENTIALS_FILE_PATH=$CRED for this shell / unit only"
 echo "  # IDENTYCLAW_AUTH_PORT=$PORT is set on the systemd unit below"
 
 NODE_BIN="$(command -v node)"
-# Prefer an existing env file for optional extras, but never create/rewrite it here.
-ENV_FILE="$HERMES_HOME/.env"
-ENV_FILE_LINE=""
-if [[ -f "$ENV_FILE" ]]; then
-  ENV_FILE_LINE="EnvironmentFile=-$ENV_FILE"
-fi
+# Do not EnvironmentFile Hermes .env (catalog review) — only pass what the sidecar needs.
+# Bearer: secrets/identyclaw/sidecar-token under HERMES_HOME (sidecar reads the file),
+# or set Environment=IDENTYCLAW_SIDECAR_TOKEN=… from a plugin-owned env file if required.
 
 cat >"$UNIT_DIR/$UNIT_NAME" <<EOF
 [Unit]
@@ -106,7 +103,6 @@ WorkingDirectory=$AUTH_ROOT
 Environment=HERMES_HOME=$HERMES_HOME
 Environment=IDENTYCLAW_AUTH_PORT=$PORT
 Environment=NEAR_CREDENTIALS_FILE_PATH=$CRED
-$ENV_FILE_LINE
 ExecStart=$NODE_BIN $AUTH_ROOT/bin/sidecar.mjs --port $PORT
 Restart=on-failure
 RestartSec=3

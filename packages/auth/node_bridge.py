@@ -295,7 +295,8 @@ def deps_installed() -> bool:
 
 
 def install_node_deps(*, omit_dev: bool = True) -> int:
-    """Run npm ci (fallback: npm install) inside the plugin directory."""
+    """Run npm ci inside the plugin directory (lockfile-only; no npm install fallback)."""
+    del omit_dev  # kept for call-site compat; lockfile install does not use it
     npm = npm_bin()
     if not shutil.which(npm) and npm == "npm":
         logger.error("npm is not on PATH; install Node.js >= 22.19 and re-run")
@@ -307,11 +308,16 @@ def install_node_deps(*, omit_dev: bool = True) -> int:
     print(f"  $ cd {PLUGIN_ROOT} && {npm} ci")
     proc = subprocess.run([npm, "ci"], cwd=str(PLUGIN_ROOT), check=False)
     if proc.returncode != 0:
-        args = [npm, "install"]
-        if omit_dev:
-            args.append("--omit=dev")
-        print(f"  npm ci failed — falling back to: {' '.join(args)}")
-        proc = subprocess.run(args, cwd=str(PLUGIN_ROOT), check=False)
+        logger.error(
+            "npm ci failed in %s (exit %s). Fix package-lock.json / network; "
+            "no npm install fallback (lockfile-only).",
+            PLUGIN_ROOT,
+            proc.returncode,
+        )
+        print(
+            "  npm ci failed — refusing npm install fallback (lockfile-only). "
+            "Fix the lockfile or Node install and re-run hermes identyclaw install-deps."
+        )
     return int(proc.returncode)
 
 

@@ -282,15 +282,14 @@ def identyclaw_decode_qr(args: dict, **kwargs) -> str:
 
 
 def identyclaw_encode_mfsk(args: dict, **kwargs) -> str:
+    # Model schema has no `out` (catalog review: no arbitrary write path).
+    # Operators may still use `hermes identyclaw encode_mfsk --out` via CLI.
     argv = ["encode_mfsk"]
     text = args.get("text") or args.get("hola")
     if text:
         argv.extend(["--text", str(text)])
     if args.get("sample_rate") is not None:
         argv.extend(["--sample-rate", str(args["sample_rate"])])
-    out = args.get("out") or args.get("wav")
-    if out:
-        argv.extend(["--out", str(out)])
     return _dumps(node_bridge.run_idcp(argv))
 
 

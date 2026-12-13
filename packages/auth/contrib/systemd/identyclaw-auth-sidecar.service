@@ -9,7 +9,8 @@ Type=simple
 Environment=HERMES_HOME=%h/.hermes
 Environment=IDENTYCLAW_HOME=%h/.hermes
 Environment=IDENTYCLAW_AUTH_PORT=9910
-EnvironmentFile=-%h/.hermes/.env
+# Do not EnvironmentFile Hermes .env — pass NEAR_CREDENTIALS_FILE_PATH / token explicitly
+# (or use scripts/install-sidecar-unit.sh). Sidecar also reads secrets/identyclaw/sidecar-token.
 WorkingDirectory=%h/.hermes/plugins/identyclaw-auth
 ExecStart=/usr/bin/env node bin/sidecar.mjs --port 9910
 Restart=on-failure

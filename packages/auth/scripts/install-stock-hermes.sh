@@ -112,7 +112,7 @@ export IDENTYCLAW_AUTH_ROOT="$AUTH_ROOT"
   if command -v hermes >/dev/null 2>&1 && hermes identyclaw install-deps >/dev/null 2>&1; then
     :
   else
-    npm ci 2>/dev/null || npm install --omit=dev
+    npm ci
   fi
 )
 chmod +x "$AUTH_ROOT/bin/"*.mjs "$AUTH_ROOT/scripts/"*.sh 2>/dev/null || true

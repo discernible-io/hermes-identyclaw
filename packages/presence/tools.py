@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import json
-from typing import Any, Optional
+from typing import Any
 
 try:
     from . import client
@@ -15,14 +15,6 @@ _TOOLSET = "identyclaw-presence"
 
 def _dumps(payload: dict[str, Any]) -> str:
     return json.dumps(payload, indent=2)
-
-
-def _control_url_arg(args: dict) -> Optional[str]:
-    raw = args.get("control_url") or args.get("controlUrl")
-    if raw is None:
-        return None
-    text = str(raw).strip()
-    return text or None
 
 
 def _body_from_args(args: dict, *, include_text: bool = False) -> dict[str, Any]:
@@ -63,37 +55,23 @@ def _body_from_args(args: dict, *, include_text: bool = False) -> dict[str, Any]
 
 
 def identyclaw_presence_status(args: dict, **_: Any) -> str:
-    return _dumps(client.call_op("status", control_url=_control_url_arg(args)))
+    # Model schema has no control_url (catalog review). Config/env only; CLI keeps --control-url.
+    return _dumps(client.call_op("status"))
 
 
 def identyclaw_presence_start(args: dict, **_: Any) -> str:
-    return _dumps(
-        client.call_op(
-            "start",
-            control_url=_control_url_arg(args),
-            body=_body_from_args(args),
-        )
-    )
+    return _dumps(client.call_op("start", body=_body_from_args(args)))
 
 
 def identyclaw_presence_stop(args: dict, **_: Any) -> str:
-    return _dumps(client.call_op("stop", control_url=_control_url_arg(args), body={}))
+    return _dumps(client.call_op("stop", body={}))
 
 
 def identyclaw_presence_speak(args: dict, **_: Any) -> str:
     return _dumps(
-        client.call_op(
-            "speak",
-            control_url=_control_url_arg(args),
-            body=_body_from_args(args, include_text=True),
-        )
+        client.call_op("speak", body=_body_from_args(args, include_text=True))
     )
 
-
-_CONTROL_URL_PROP = {
-    "type": "string",
-    "description": "Worker control plane base URL override (else IDENTYCLAW_PRESENCE_CONTROL_URL)",
-}
 
 _STATUS_SCHEMA = {
     "name": "identyclaw_presence_status",
@@ -104,7 +82,7 @@ _STATUS_SCHEMA = {
     ),
     "parameters": {
         "type": "object",
-        "properties": {"control_url": _CONTROL_URL_PROP},
+        "properties": {},
         "required": [],
     },
 }
@@ -120,7 +98,6 @@ _START_SCHEMA = {
     "parameters": {
         "type": "object",
         "properties": {
-            "control_url": _CONTROL_URL_PROP,
             "channel": {
                 "type": "string",
                 "description": "livekit (default) | recall",
@@ -172,7 +149,7 @@ _STOP_SCHEMA = {
     ),
     "parameters": {
         "type": "object",
-        "properties": {"control_url": _CONTROL_URL_PROP},
+        "properties": {},
         "required": [],
     },
 }
@@ -186,7 +163,6 @@ _SPEAK_SCHEMA = {
     "parameters": {
         "type": "object",
         "properties": {
-            "control_url": _CONTROL_URL_PROP,
             "text": {
                 "type": "string",
                 "description": "Speech / welcome script text",

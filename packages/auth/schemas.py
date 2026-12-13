@@ -489,10 +489,6 @@ ENCODE_MFSK = {
             "text": {"type": "string", "description": "Framed payload text"},
             "hola": {"type": "string", "description": "Alias for text"},
             "sample_rate": {"type": "integer", "description": "PCM sample rate (default 16000)"},
-            "out": {
-                "type": "string",
-                "description": "Optional path to write mono s16le WAV (hola-mfsk CLI compatible)",
-            },
         },
         "required": [],
     },
