@@ -195,6 +195,8 @@ class PassportA2ASecurityContext:
     allow_all_users: bool
     requested_host: str
     push_secret: str
+    # Mirrored from stock A2ASecurityContext — adapter.connect() reads it.
+    unusable_peer_tokens: bool = False
 
     @classmethod
     def capture(cls) -> "PassportA2ASecurityContext":
@@ -216,6 +218,7 @@ class PassportA2ASecurityContext:
             allow_all_users=base.allow_all_users,
             requested_host=base.requested_host,
             push_secret=base.push_secret,
+            unusable_peer_tokens=base.unusable_peer_tokens,
         )
 
     def passport_mode(self) -> bool:
@@ -224,7 +227,23 @@ class PassportA2ASecurityContext:
     def localhost_only(self) -> bool:
         if self.passport_mode():
             return False
-        return not (self.bearer_token or self.peer_tokens)
+        return not (self.bearer_token or self.peer_tokens or self.unusable_peer_tokens)
+
+    def owner_key(self, identity: str) -> str:
+        """Who owns tasks/contexts for ``identity`` (stock A2A adapter duck-type).
+
+        Named ``A2A_PEER_TOKENS`` peers and Passport JWT identities each own their
+        own pool. Shared-bearer / localhost ``ip:*`` callers share the empty pool
+        (same as stock ``A2ASecurityContext.owner_key``).
+        """
+        ident = (identity or "").strip()
+        if not ident:
+            return ""
+        if any(ident == name for _token, name in self.peer_tokens):
+            return ident
+        if self.passport_mode() and not ident.startswith("ip:"):
+            return ident
+        return ""
 
     def resolve_bind_host(self) -> str:
         if self.requested_host in {"127.0.0.1", "localhost", "::1"}:

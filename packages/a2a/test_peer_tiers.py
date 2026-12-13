@@ -18,6 +18,7 @@ sys.modules["gateway.platforms._shared"] = _shared
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from security import (  # noqa: E402
+    PassportA2ASecurityContext,
     PeerTier,
     _parse_peer_tiers_env,
     clear_session_promotions,
@@ -116,6 +117,28 @@ class TierPolicyTests(unittest.TestCase):
         ctx = self._ctx(allow_all_users=True)
         self.assertEqual(ctx.peer_tier("anyone"), PeerTier.TRUSTED)
         self.assertTrue(ctx.allows_method("anyone", "tasks/cancel"))
+
+    def test_owner_key_passport_peers_are_isolated(self):
+        """Stock A2A adapter calls owner_key on every message/send — must exist."""
+        ctx = self._ctx(aud="owner")
+        self.assertEqual(ctx.owner_key("bdshbmlhsdbh"), "bdshbmlhsdbh")
+        self.assertEqual(ctx.owner_key("bhlfbdcdshbv"), "bhlfbdcdshbv")
+        self.assertEqual(ctx.owner_key("ip:1.2.3.4"), "")
+        self.assertEqual(ctx.owner_key(""), "")
+        # Named peer-token identities still own their pool even without JWT mode.
+        named_no_jwt = PassportA2ASecurityContext(
+            jwt_audience="",
+            jwt_issuer="",
+            bearer_token="",
+            peer_tokens=(("tok", "alice"),),
+            trusted_peers=frozenset(),
+            peer_tiers={},
+            allow_all_users=False,
+            requested_host="127.0.0.1",
+            push_secret="",
+        )
+        self.assertEqual(named_no_jwt.owner_key("alice"), "alice")
+        self.assertEqual(named_no_jwt.owner_key("bob"), "")
 
 
 if __name__ == "__main__":
