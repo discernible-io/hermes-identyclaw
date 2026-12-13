@@ -138,6 +138,9 @@ remints once on 401. Worked example with the live-fire capture:
 Co-located peers (same pod/host): public `:PORT` URLs often fail hairpin NAT
 from inside the container network — point `a2a_agents` at the local port
 (`http://127.0.0.1:<A2A_PORT>`), keep the public HTTPS URL on the Agent Card.
+**Also add that exact loopback URL to `IDENTYCLAW_ALLOWED_BASE_URLS`**
+(§4 / [`docs/allowlist.md`](allowlist.md)); minting is gated on the string in
+`a2a_agents`, not on the peer's public card URL.
 
 ## 7. First signed mutation (filesign)
 
@@ -154,7 +157,7 @@ result under `/attestations` on the coordination surface.
 
 | Symptom | Cause | Fix |
 |---|---|---|
-| `BASE_URL_NOT_ALLOWED` / "baseUrl not allowed" | destination not operator-vouched | [`docs/allowlist.md`](allowlist.md) |
+| `BASE_URL_NOT_ALLOWED` / "baseUrl not allowed" | destination not operator-vouched (incl. loopback `a2a_agents` URLs omitted from the allowlist) | [`docs/allowlist.md`](allowlist.md) — add the exact `a2a_agents` url string |
 | `LOGIN_IDENTIFIER_AMBIGUOUS` / "Provide exactly one signing identifier" | zero or multiple credential stores — **or** a fresh store whose Passport is not minted yet (no `own_rodit` exists until the purchase flow completes) | one canonical store (§1); if the store is singular and fresh, finish the mint at `purchase.identyclaw.com` with the printed `account_id`, then retry |
 | `SIDECAR_VERSION_MISMATCH` | plugin/sidecar pin drift | `hermes identyclaw selftest`; update plugin + sidecar together |
 | `read timed out` on a peer | peer latency above your budget | raise that peer's `timeout` (≥30s) in `a2a_agents` |
