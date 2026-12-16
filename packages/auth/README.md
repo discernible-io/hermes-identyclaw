@@ -184,7 +184,7 @@ NEAR_CREDENTIALS_FILE_PATH=/path/to/near.json node bin/sidecar.mjs --port 9910
 | POST | `/v1/validate_jwt` | Passport JWT → `token_id` |
 | POST | `/v1/login_server` | outbound peer login |
 | POST | `/v1/authenticate_webhook` | Ed25519 webhook verify |
-| GET/POST | `/api/login/timestamp`, `/api/login` | peer inbound login |
+| GET/POST | `/api/login/timestamp`, `/api/login` | peer inbound login (challenge carries a single-use `nonce` — mandatory since rodit-auth-be 11.0.0) |
 | POST | `/v1/hash_file` | `{ path, mode? }` → SHA-256 |
 | POST | `/v1/fetch_timestamp` | `{ hash? }` → holanonce16ts or sign-hash watermark |
 | POST | `/v1/sign_file` | path/hash + addressee (+ claim / useSignHash) → package |

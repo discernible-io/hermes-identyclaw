@@ -32,6 +32,13 @@ mint a valid session *as you*. An agent that can be pointed at an
 attacker-chosen base URL (prompt injection, bad peer card, typo-squat) hands
 the attacker a replayable Passport credential.
 
+Since `@rodit/rodit-auth-be` 11.0.0 the nonce is compulsory (`400
+LOGIN_NONCE_REQUIRED` without one) and single-use per processing server — but
+validation enforces single-use only, **not** that the nonce was issued by that
+server. A signature captured at an attacker-chosen server (with that server's
+nonce) is still fresh to the home registry inside the challenge max-age
+window. The replay hazard — and therefore this allowlist — is unchanged.
+
 The allowlist is therefore a list of **operator-vouched destinations** — not
 an identity ACL. Who may talk to whom is decided by Passport verification and
 the A2A trust tiers; the allowlist only decides *which servers receive your

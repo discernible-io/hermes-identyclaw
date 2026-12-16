@@ -259,6 +259,34 @@ describe("auth sidecar HTTP surface", () => {
       const body = await res.json();
       assert.equal(typeof body.timestamp, "number");
       assert.equal(typeof body.timestamp_iso, "string");
+      // rodit-auth-be 11.0.0: the challenge must carry the single-use nonce.
+      assert.equal(typeof body.nonce, "string");
+      assert.ok(body.nonce.length > 0, "nonce must be non-empty");
+    } finally {
+      await new Promise((resolve) => svc.server.close(resolve));
+    }
+  });
+
+  it("rejects POST /api/login without the challenge nonce", async () => {
+    const svc = createAuthServer({ host: "127.0.0.1", port: 0, token: "test-token" });
+    await new Promise((resolve, reject) => {
+      svc.server.listen(0, "127.0.0.1", () => resolve());
+      svc.server.once("error", reject);
+    });
+    const { port } = svc.server.address();
+    try {
+      const res = await fetch(`http://127.0.0.1:${port}/api/login`, {
+        method: "POST",
+        headers: authHeaders("test-token"),
+        body: JSON.stringify({
+          accountid: "a".repeat(64),
+          timestamp_iso: new Date().toISOString(),
+          base64url_signature: "x",
+        }),
+      });
+      assert.equal(res.status, 400);
+      const body = await res.json();
+      assert.equal(body.error, "LOGIN_NONCE_REQUIRED");
     } finally {
       await new Promise((resolve) => svc.server.close(resolve));
     }

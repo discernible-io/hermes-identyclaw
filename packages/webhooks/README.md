@@ -54,12 +54,20 @@ keeps the `hooks/wake` default. The path is never doubled:
 | Peer reachable, answered non-2xx | `"status": <peer status>` (mirrored, e.g. `401`) + `"code": "WEBHOOK_PEER_HTTP_ERROR"`, `"peer_status"` |
 | No connection (DNS / refused / timeout / TLS) | `"status": 502` + `"cause_code"` (`ENOTFOUND`, `ECONNREFUSED`, `ETIMEDOUT`, `ERR_TLS_*`) |
 
-Requires the auth sidecar redeployed with `@rodit/rodit-auth-be` **10.1.5+**
+Requires the auth sidecar redeployed with `@rodit/rodit-auth-be` **11.0.0+**
 (Node 26 needs same-package `undici.fetch` for the DNS-pinning dispatcher;
-10.1.3+ adds distinguishable `causeCode` / `peerStatus`). Older sidecars
-collapse every failure to the same `502 WEBHOOK_SEND_ERROR 'fetch failed'`,
-and on Node 26 a 10.1.4-or-older pin fails client-side with
-`UND_ERR_INVALID_ARG` before any network I/O.
+11.0.0 refines `causeCode` / `peerStatus` classification and makes the login
+nonce compulsory — see below). Older sidecars collapse every failure to the
+same `502 WEBHOOK_SEND_ERROR 'fetch failed'`, and on Node 26 a
+10.1.4-or-older pin fails client-side with `UND_ERR_INVALID_ARG` before any
+network I/O.
+
+**Login nonce (11.0.0, breaking):** `GET /api/login/timestamp` must return the
+single-use `nonce` issued by `createLoginTimestampChallenge()` beside
+`timestamp` / `timestamp_iso`, and `POST /api/login` rejects no-nonce bodies
+with `400 LOGIN_NONCE_REQUIRED`. Both sides of a peer login need the 11.0.0+
+sidecar: outbound `login_server` fails loudly `LOGIN_NONCE_REQUIRED` against
+hosts whose challenge route is not upgraded.
 
 Passport A2A tools: `identyclaw_a2a_*`. Stranger tier may converse; `tasks/get` and
 `tasks/list` are **peer-scoped** (only the caller's tasks). Cancel / push-config /

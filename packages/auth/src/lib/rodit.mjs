@@ -60,6 +60,16 @@ export function loadValidateJwt() {
 }
 
 /**
+ * Login challenge with mandatory nonce (rodit-auth-be 11.0.0+).
+ * Returns { timestamp, timestamp_iso, nonce }; the nonce is single-use and
+ * POST /api/login rejects bodies without one (400 LOGIN_NONCE_REQUIRED).
+ */
+export async function createLoginTimestampChallenge() {
+  const { createLoginTimestampChallenge: create } = loadRoditAuthBe();
+  return create();
+}
+
+/**
  * Node's http.IncomingMessage lowercases header names; Python's
  * BaseHTTPRequestHandler (and some proxies) preserve wire casing
  * (``X-Rodit-Public-Key``). ``@rodit/rodit-auth-be`` ``headerValue`` only

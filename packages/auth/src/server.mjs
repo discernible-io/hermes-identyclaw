@@ -11,7 +11,7 @@
  *   POST /v1/login_server     { apiEndpoint? } → { ok, jwt_token, jwt_length, token_id }
  *   POST /v1/authenticate_webhook
  *        { payload, signature, timestamp, publicKey } → { isValid, … }
- *   GET  /api/login/timestamp
+ *   GET  /api/login/timestamp → { timestamp, timestamp_iso, nonce }
  *   POST /api/login          (peer inbound login via RoditClient.login_client)
  *   POST /v1/hash_file       { path, mode? }
  *   POST /v1/fetch_timestamp { hash?, baseUrl? }  → holanonce16ts or sign-hash watermark
@@ -32,6 +32,7 @@ import {
   extractWebhookSignerKey,
   extractWebhookSessionId,
   applyLoginMode,
+  createLoginTimestampChallenge,
 } from "./lib/rodit.mjs";
 import { listSessions, ensureSession, logout } from "./lib/session.mjs";
 import { ensureRoditCredentialEnv, defaultBaseUrl } from "./lib/paths.mjs";
@@ -254,15 +255,28 @@ export function createAuthServer({
       }
 
       if (method === "GET" && path === "/api/login/timestamp") {
-        const timestamp = Math.floor(Date.now() / 1000);
-        return sendJson(res, 200, {
-          timestamp,
-          timestamp_iso: new Date(timestamp * 1000).toISOString(),
-        });
+        // rodit-auth-be 11.0.0+: the challenge must carry a single-use
+        // nonce issued by createLoginTimestampChallenge — POST /api/login
+        // rejects no-nonce bodies (400 LOGIN_NONCE_REQUIRED).
+        const challenge = await createLoginTimestampChallenge();
+        return sendJson(res, 200, challenge);
       }
 
       if (method === "POST" && path === "/api/login") {
         const body = await readJsonBody(req);
+        // rodit-auth-be 11.0.0 makes the login nonce compulsory: bodies
+        // without the challenge-issued nonce are rejected 400
+        // LOGIN_NONCE_REQUIRED. Gate early so a stale challenge fails
+        // deterministically even before RoditClient init; the SDK still
+        // performs the authoritative single-use consumption.
+        if (!body || typeof body.nonce !== "string" || !body.nonce.trim()) {
+          return sendJson(res, 400, {
+            ok: false,
+            error: "LOGIN_NONCE_REQUIRED",
+            message:
+              "body must include the nonce issued by GET /api/login/timestamp",
+          });
+        }
         const client = await getServerClient();
         const expressReq = Object.assign(req, {
           body,
