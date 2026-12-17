@@ -20,15 +20,31 @@ _LOOPBACK_HOSTS = frozenset({"127.0.0.1", "localhost", "::1"})
 
 
 def _get_secret(name: str) -> str:
-    """Prefer Hermes profile secret_scope, then process env."""
+    """Credentials from the active Hermes profile secret_scope only.
+
+    A miss means 'not configured' — no ambient process-env fallback.
+    secret_scope is the audited credential source; an inherited env var is
+    an unintended credential channel (delta review 2026-12-15, item 1).
+    """
     try:
         from agent.secret_scope import get_secret
 
         val = get_secret(name)
-        if val is not None and str(val).strip():
-            return str(val).strip()
     except Exception:
-        pass
+        val = None
+    if val is not None and str(val).strip():
+        return str(val).strip()
+    return ""
+
+
+def _env_config(name: str) -> str:
+    """Non-secret configuration (host/port/home toggles): profile scope, then env.
+
+    Never use for credentials — those must resolve via :func:`_get_secret` only.
+    """
+    val = _get_secret(name)
+    if val:
+        return val
     return (os.getenv(name) or "").strip()
 
 
@@ -41,7 +57,7 @@ def _assert_loopback_host(host: str) -> str:
     cleaned = (host or "127.0.0.1").strip() or "127.0.0.1"
     if cleaned.lower() in _LOOPBACK_HOSTS:
         return cleaned
-    if _truthy(_get_secret("IDENTYCLAW_AUTH_HOST_ALLOW_NON_LOOPBACK")):
+    if _truthy(_env_config("IDENTYCLAW_AUTH_HOST_ALLOW_NON_LOOPBACK")):
         return cleaned
     raise ValueError(
         f"IDENTYCLAW_AUTH_HOST={cleaned!r} is not loopback; set "
@@ -51,8 +67,8 @@ def _assert_loopback_host(host: str) -> str:
 
 
 def sidecar_base() -> str:
-    host = _assert_loopback_host(_get_secret("IDENTYCLAW_AUTH_HOST") or "127.0.0.1")
-    port = _get_secret("IDENTYCLAW_AUTH_PORT") or "9910"
+    host = _assert_loopback_host(_env_config("IDENTYCLAW_AUTH_HOST") or "127.0.0.1")
+    port = _env_config("IDENTYCLAW_AUTH_PORT") or "9910"
     port = port.strip() or "9910"
     return f"http://{host}:{port}"
 
@@ -67,9 +83,9 @@ def _hermes_home() -> Path:
     except Exception:
         pass
     raw = (
-        _get_secret("IDENTYCLAW_HOME")
-        or _get_secret("HERMES_APP_DIR")
-        or _get_secret("HERMES_HOME")
+        _env_config("IDENTYCLAW_HOME")
+        or _env_config("HERMES_APP_DIR")
+        or _env_config("HERMES_HOME")
         or ""
     ).strip()
     if raw:

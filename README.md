@@ -47,8 +47,8 @@ hermes plugins install /path/to/hermes-identyclaw/packages/webhooks --enable
 A valid RODiT Passport JWT at ingress proves who the peer is (timestamp challenge-response, no shared secret). That is enough to talk. It is not a grant to change state.
 
 - **Authentication:** any Passport JWT the sidecar accepts. There is no approved-peer bearer list at the door.
-- **Authorization:** enforced in JSON-RPC dispatch (`allows_method`), not in the prompt. `A2A_PEER_TIERS` is `tokenId:stranger|acquaintance|trusted`. An authenticated peer who is not listed is **stranger**: conversation and discovery; `tasks/get` / `tasks/list` are **peer-scoped** to the caller. Cancel, push-config, and subscribe require **trusted**.
-- Successful inbound `identyclaw_verify_hola` session-promotes the peer to **acquaintance** when the A2A module is loaded.
+- **Authorization:** enforced in JSON-RPC dispatch (`allows_method`), not in the prompt. `A2A_PEER_TIERS` is `tokenId:stranger|acquaintance|trusted`. An authenticated peer who is not listed is **stranger**: discovery and peer-scoped reads only — **no agent turns by default** (a Passport verifies identity, not the owner's permission to run tools). Turns are owner opt-in: `A2A_PEER_TIERS=<id>:trusted` (legacy `A2A_TRUSTED_PEERS` maps listed ids to the trusted tier). `A2A_ALLOWED_USERS`, when set, is honoured as an additional allowlist. Cancel, push-config, and subscribe require **trusted**.
+- Successful inbound `identyclaw_verify_hola` session-promotes the peer to **acquaintance** when the A2A module is loaded (reads without turns).
 - `A2A_TRUSTED_PEERS` is no longer a conversation gate. It is a **deprecated alias** that maps listed ids to the trusted tier. Existing config keeps working.
 
 What a holder of a stolen or toy token can do, if the token still validates: converse and read **their own** task records. What they cannot do: read other peers' tasks, state changes, outbound actions, or exec. Those sit behind the capability tiers above. Default-open ingress is not default-everything.
@@ -70,10 +70,10 @@ Each package has its own `plugin.yaml` version. Catalog pins the monorepo **git 
 
 | Package | Version |
 |---------|---------|
-| auth | 0.4.13 |
-| webhooks (+ A2A) | 0.3.4 |
-| a2a (source) | 0.3.5 |
-| presence | 0.1.4 |
+| auth | 0.4.14 |
+| webhooks (+ A2A) | 0.3.5 |
+| a2a (source) | 0.3.6 |
+| presence | 0.1.5 |
 
 ## Backlog
 

@@ -47,7 +47,6 @@ class SidecarClientGuardsTest(unittest.TestCase):
         self.assertEqual(self.sc.sidecar_base(), "http://10.0.0.5:9910")
 
     def test_redirects_refused(self) -> None:
-        os.environ["IDENTYCLAW_SIDECAR_TOKEN"] = "test-token"
         class _Resp:
             def read(self):
                 return b'{"ok":true}'
@@ -73,7 +72,20 @@ class SidecarClientGuardsTest(unittest.TestCase):
             opener.return_value.open.side_effect = fake_open
             result = self.sc._post("/v1/validate_jwt", {"token": "x"})
         self.assertFalse(result.get("ok", True))
-        self.assertEqual(result.get("_http_status"), 302)
+
+    def test_multiplex_unscoped_token_fails_closed(self) -> None:
+        # Delta review 2026-12-15, item 1: under multiplexing an unscoped
+        # credential read must fail closed to 'not configured' — never fall
+        # through to ambient os.environ (the old except-and-getenv did).
+        try:
+            import agent.secret_scope  # noqa: F401
+        except Exception:
+            self.skipTest("hermes core (agent.secret_scope) not importable")
+        os.environ["IDENTYCLAW_SIDECAR_TOKEN"] = "ambient-token"
+        with mock.patch("agent.secret_scope.is_multiplex_active", return_value=True), \
+                mock.patch("agent.secret_scope._bound_secrets", return_value=None):
+            self.assertEqual(self.sc.sidecar_token(), "")
+            self.assertNotIn("Authorization", self.sc._headers(auth=True))
 
 
 if __name__ == "__main__":

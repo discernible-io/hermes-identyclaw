@@ -22,19 +22,39 @@ PRESENCE_CONTRACT: dict[str, Any] = {
     "proofSource": ["demo-oracle", "agent-hola"],
 }
 
+def _get_secret(name: str) -> str:
+    """Credentials/config from the active Hermes profile secret_scope only.
+
+    A miss means 'not configured' — no ambient process-env fallback
+    (delta review 2026-12-15, item 3). Operators: set presence config in the
+    profile secret scope or pass CLI overrides.
+    """
+    try:
+        from agent.secret_scope import get_secret
+
+        val = get_secret(name)
+    except Exception:
+        val = None
+    if val is not None and str(val).strip():
+        return str(val).strip()
+    return ""
+
+
 _UNCONFIGURED_ERROR = (
     "Presence control plane not configured (IDENTYCLAW_PRESENCE_CONTROL_URL). "
     "Install identyclaw-presence for LiveKit/Anam agent-face and/or Recall.ai "
     "meeting join (Zoom/Teams/Google Meet); do not put ANAM_API_KEY / LiveKit / "
-    "RECALL_* secrets in Hermes."
+    "RECALL_* secrets in Hermes. Set IDENTYCLAW_PRESENCE_CONTROL_URL / "
+    "IDENTYCLAW_PRESENCE_CONTROL_TOKEN in the profile secret scope or via CLI "
+    "override."
 )
 
 _DEFAULT_TIMEOUT = 15.0
 
 
 def resolve_control_url(override: Optional[str] = None) -> str:
-    """Return stripped base URL from override or env (no trailing slash)."""
-    raw = (override or os.environ.get("IDENTYCLAW_PRESENCE_CONTROL_URL") or "").strip()
+    """Return stripped base URL from override or profile secret (no trailing slash)."""
+    raw = (override or _get_secret("IDENTYCLAW_PRESENCE_CONTROL_URL") or "").strip()
     return raw.rstrip("/")
 
 
@@ -50,10 +70,27 @@ def not_configured(control_url_override: Optional[str] = None) -> dict[str, Any]
 
 def _auth_headers() -> dict[str, str]:
     """Optional shared gate with worker PRESENCE_CONTROL_TOKEN (not RECALL/Anam)."""
-    token = (os.environ.get("IDENTYCLAW_PRESENCE_CONTROL_TOKEN") or "").strip()
+    token = _get_secret("IDENTYCLAW_PRESENCE_CONTROL_TOKEN")
     if not token:
         return {}
     return {"Authorization": f"Bearer {token}"}
+
+
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    """Refuse redirects so the presence bearer cannot be forwarded off-box."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):  # noqa: ANN001
+        raise urllib.error.HTTPError(
+            newurl,
+            code,
+            f"presence control redirect refused ({code} → {newurl})",
+            headers,
+            fp,
+        )
+
+
+def _opener() -> urllib.request.OpenerDirector:
+    return urllib.request.build_opener(_NoRedirect)
 
 
 def _http_json(
@@ -70,7 +107,7 @@ def _http_json(
         headers["Content-Type"] = "application/json"
     req = urllib.request.Request(url, data=data, headers=headers, method=method.upper())
     try:
-        with urllib.request.urlopen(req, timeout=timeout) as resp:
+        with _opener().open(req, timeout=timeout) as resp:
             raw = resp.read().decode("utf-8", errors="replace")
             status = getattr(resp, "status", None) or resp.getcode()
             try:

@@ -21,7 +21,11 @@ IDCP_SCRIPT = PLUGIN_ROOT / "bin" / "idcp.mjs"
 SIDECAR_SCRIPT = PLUGIN_ROOT / "bin" / "sidecar.mjs"
 PACKAGE_JSON = PLUGIN_ROOT / "package.json"
 
-# Env keys the Node child is allowed to inherit (no provider API keys).
+# Env keys the Node child is allowed to inherit from this process —
+# non-secret configuration only. Identity / credential vars (sidecar token,
+# NEAR account, private-key, credentials-file) are NOT inherited: they are
+# set explicitly in _child_env() from the active profile (delta review
+# 2026-12-15, item 2) so ambient env can never smuggle a credential in.
 _CHILD_ENV_ALLOW = {
     "PATH",
     "HOME",
@@ -41,18 +45,8 @@ _CHILD_ENV_ALLOW = {
     "IDENTYCLAW_AUTH_HOST",
     "IDENTYCLAW_AUTH_PORT",
     "IDENTYCLAW_AUTH_HOST_ALLOW_NON_LOOPBACK",
-    "IDENTYCLAW_SIDECAR_TOKEN",
     "IDENTYCLAW_SECRETS_DIR",
     "IDENTYCLAW_NODE_BIN",
-    "IDENTYCLAW_JWT_AUDIENCE",
-    "IDENTYCLAW_JWT_ISSUER",
-    "IDENTYCLAW_NEAR_CREDENTIALS_DIR",
-    "IDENTYCLAW_NEAR_CONTRACT_ID",
-    "IDENTYCLAW_ACCOUNT_ID",
-    "IDENTYCLAW_NEAR_PRIVATE_KEY",
-    "NEAR_CREDENTIALS_FILE_PATH",
-    "CREDENTIALS_FILE_PATH",
-    "RODIT_NEAR_CREDENTIALS_SOURCE",
     "NEAR_RPC_URL",
     "NEAR_CONTRACT_ID",
     "SECURITY_OPTIONS_LOGIN_MODE",
@@ -63,15 +57,31 @@ _CHILD_ENV_ALLOW = {
 
 
 def _get_secret(name: str) -> str:
-    """Prefer Hermes profile secret_scope, then process env."""
+    """Credentials from the active Hermes profile secret_scope only.
+
+    A miss means 'not configured' — no ambient process-env fallback.
+    secret_scope is the audited credential source; an inherited env var is
+    an unintended credential channel (delta review 2026-12-15, item 1).
+    """
     try:
         from agent.secret_scope import get_secret
 
         val = get_secret(name)
-        if val is not None and str(val).strip():
-            return str(val).strip()
     except Exception:
-        pass
+        val = None
+    if val is not None and str(val).strip():
+        return str(val).strip()
+    return ""
+
+
+def _env_config(name: str) -> str:
+    """Non-secret configuration (host/port/home toggles): profile scope, then env.
+
+    Never use for credentials — those must resolve via :func:`_get_secret` only.
+    """
+    val = _get_secret(name)
+    if val:
+        return val
     return (os.getenv(name) or "").strip()
 
 
@@ -115,7 +125,7 @@ def _truthy(raw: str) -> bool:
 
 
 def auth_port() -> int:
-    raw = (_get_secret("IDENTYCLAW_AUTH_PORT") or "9910").strip() or "9910"
+    raw = (_env_config("IDENTYCLAW_AUTH_PORT") or "9910").strip() or "9910"
     try:
         return int(raw)
     except ValueError:
@@ -124,10 +134,10 @@ def auth_port() -> int:
 
 def auth_host() -> str:
     """Loopback-only unless IDENTYCLAW_AUTH_HOST_ALLOW_NON_LOOPBACK is set."""
-    cleaned = (_get_secret("IDENTYCLAW_AUTH_HOST") or "127.0.0.1").strip() or "127.0.0.1"
+    cleaned = (_env_config("IDENTYCLAW_AUTH_HOST") or "127.0.0.1").strip() or "127.0.0.1"
     if cleaned.lower() in _LOOPBACK_HOSTS:
         return cleaned
-    if _truthy(_get_secret("IDENTYCLAW_AUTH_HOST_ALLOW_NON_LOOPBACK")):
+    if _truthy(_env_config("IDENTYCLAW_AUTH_HOST_ALLOW_NON_LOOPBACK")):
         return cleaned
     raise ValueError(
         f"IDENTYCLAW_AUTH_HOST={cleaned!r} is not loopback; set "
@@ -537,7 +547,14 @@ def ensure_enrolled(*, quiet: bool = False) -> dict[str, Any]:
 
 
 def _child_env() -> dict[str, str]:
-    """Minimal env for Node children — no provider keys from the gateway process."""
+    """Minimal env for Node children — no provider keys from the gateway process.
+
+    Identity / credential vars are NOT inherited from this process's env:
+    the sidecar token and the NEAR credentials-file path are set explicitly
+    below from the active profile (delta review 2026-12-15, item 2). A
+    profile without credentials yields a child with none — 'not configured' —
+    never an ambient-env fallback.
+    """
     home = str(hermes_home())
     env: dict[str, str] = {}
     for key in _CHILD_ENV_ALLOW:

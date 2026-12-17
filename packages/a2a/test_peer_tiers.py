@@ -59,18 +59,40 @@ class TierPolicyTests(unittest.TestCase):
             allow_all_users=kwargs.get("allow_all_users", False),
             requested_host="0.0.0.0",
             push_secret="",
+            allowed_users=frozenset(kwargs.get("allowed_users", ())),
         )
 
-    def test_authn_open_conversation(self):
+    def test_stranger_discovery_without_turns(self):
         ctx = self._ctx()
-        self.assertTrue(ctx.is_trusted_peer("unknown-passport"))
+        # Passport authn ≠ permission: unknown holders get NO turns
+        # (delta review 2026-12-15, item 5).
+        self.assertFalse(ctx.is_trusted_peer("unknown-passport"))
         self.assertEqual(ctx.peer_tier("unknown-passport"), PeerTier.STRANGER)
-        self.assertTrue(ctx.allows_method("unknown-passport", "message/send"))
-        self.assertTrue(ctx.allows_method("unknown-passport", "SendMessage"))
+        # Discovery + peer-scoped reads stay open; turns are trusted-only.
+        self.assertFalse(ctx.allows_method("unknown-passport", "message/send"))
+        self.assertFalse(ctx.allows_method("unknown-passport", "SendMessage"))
         self.assertTrue(ctx.allows_method("unknown-passport", "tasks/get"))
+        self.assertTrue(ctx.allows_method("unknown-passport", "GetAuthenticatedExtendedCard"))
         self.assertTrue(ctx.must_peer_scope_tasks("unknown-passport", "tasks/list"))
         self.assertFalse(ctx.must_peer_scope_tasks("unknown-passport", "message/send"))
         self.assertFalse(ctx.allows_method("unknown-passport", "tasks/cancel"))
+
+    def test_trusted_optin_grants_turns(self):
+        ctx = self._ctx(peer_tiers={"peer-b": PeerTier.TRUSTED})
+        self.assertTrue(ctx.is_trusted_peer("peer-b"))
+        self.assertTrue(ctx.allows_method("peer-b", "message/send"))
+        # Unlisted strangers stay locked out of turns.
+        self.assertFalse(ctx.allows_method("unknown-passport", "message/send"))
+
+    def test_allowed_users_honoured(self):
+        ctx = self._ctx(
+            peer_tiers={"peer-a": PeerTier.TRUSTED},
+            allowed_users=frozenset({"peer-a"}),
+        )
+        self.assertTrue(ctx.allows_method("peer-a", "message/send"))
+        # Not on the allowlist: refused even for stranger-tier reads.
+        self.assertFalse(ctx.allows_method("peer-b", "tasks/get"))
+        self.assertFalse(ctx.is_trusted_peer("peer-b"))
 
     def test_acquaintance_skips_peer_scope_flag(self):
         ctx = self._ctx(peer_tiers={"known": PeerTier.ACQUAINTANCE})
@@ -103,14 +125,16 @@ class TierPolicyTests(unittest.TestCase):
         self.assertTrue(acq.allows_method("known", "tasks/resubscribe"))
         self.assertFalse(acq.allows_method("known", "tasks/cancel"))
 
-    def test_trusted_peers_alias_does_not_close_conversation(self):
+    def test_trusted_peers_alias_grants_trusted_tier(self):
         tiers = fold_trusted_peers_alias({}, ("peer-a",))
         self.assertEqual(tiers["peer-a"], PeerTier.TRUSTED)
         ctx = self._ctx(trusted_peers=("peer-a",), peer_tiers=tiers)
         self.assertEqual(ctx.peer_tier("someone-else"), PeerTier.STRANGER)
-        self.assertTrue(ctx.is_trusted_peer("someone-else"))
-        self.assertTrue(ctx.allows_method("someone-else", "message/send"))
-        self.assertFalse(ctx.allows_method("someone-else", "tasks/cancel"))
+        # Strangers: no turns by default (authn ≠ permission).
+        self.assertFalse(ctx.is_trusted_peer("someone-else"))
+        self.assertFalse(ctx.allows_method("someone-else", "message/send"))
+        # Owner-opted peer: full trusted surface.
+        self.assertTrue(ctx.is_trusted_peer("peer-a"))
         self.assertTrue(ctx.allows_method("peer-a", "tasks/cancel"))
 
     def test_allow_all_is_trusted(self):

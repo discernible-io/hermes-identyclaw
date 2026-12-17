@@ -139,8 +139,9 @@ class IdentyClawA2ARequestHandler(A2ARequestHandler):
         def _tier_blocked() -> bool:
             if not isinstance(sec, PassportA2ASecurityContext):
                 return not sec.is_trusted_peer(identity)
-            if not sec.is_trusted_peer(identity):
-                return True
+            # Passport ctx: tiered method gate — strangers keep discovery +
+            # peer-scoped reads; agent turns (message/send) are trusted-only,
+            # owner opt-in (delta review 2026-12-15, item 5).
             return not sec.allows_method(identity, method)
 
         checks = (

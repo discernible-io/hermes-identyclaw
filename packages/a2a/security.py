@@ -14,15 +14,10 @@ from gateway.platforms._shared import profile_scoped as _profile_scoped
 
 logger = logging.getLogger(__name__)
 
-# Inbound JSON-RPC methods strangers may use (conversation + discovery).
-# tasks/get and tasks/list stay stranger-callable but are peer-scoped in the
-# adapter (non-trusted peers only see their own task records).
+# Inbound JSON-RPC methods strangers may use (discovery + peer-scoped reads).
+# Turn starts (message/send et al.) are trusted-only — see _TURN_METHODS.
 _STRANGER_METHODS = frozenset(
     {
-        "message/send",
-        "message/stream",
-        "SendMessage",
-        "SendStreamingMessage",
         "tasks/get",
         "tasks/list",
         "GetTask",
@@ -39,6 +34,19 @@ _PEER_SCOPED_METHODS = frozenset(
         "tasks/list",
         "GetTask",
         "ListTasks",
+    }
+)
+
+# Agent-turn starts: trusted-only (owner opt-in via A2A_PEER_TIERS / legacy
+# A2A_TRUSTED_PEERS). A Passport verifies who the peer is — not that the
+# owner granted them tools — so strangers default to NO turns
+# (delta review 2026-12-15, item 5).
+_TURN_METHODS = frozenset(
+    {
+        "message/send",
+        "message/stream",
+        "SendMessage",
+        "SendStreamingMessage",
     }
 )
 
@@ -197,6 +205,9 @@ class PassportA2ASecurityContext:
     push_secret: str
     # Mirrored from stock A2ASecurityContext — adapter.connect() reads it.
     unusable_peer_tokens: bool = False
+    # A2A_ALLOWED_USERS honoured as an additional allowlist (was declared at
+    # registration but never checked — delta review 2026-12-15, item 5).
+    allowed_users: frozenset[str] = frozenset()
 
     @classmethod
     def capture(cls) -> "PassportA2ASecurityContext":
@@ -219,6 +230,9 @@ class PassportA2ASecurityContext:
             requested_host=base.requested_host,
             push_secret=base.push_secret,
             unusable_peer_tokens=base.unusable_peer_tokens,
+            allowed_users=frozenset(
+                u.strip() for u in _startup_env("A2A_ALLOWED_USERS").split(",") if u.strip()
+            ),
         )
 
     def passport_mode(self) -> bool:
@@ -309,26 +323,36 @@ class PassportA2ASecurityContext:
         return best
 
     def is_trusted_peer(self, identity: str) -> bool:
-        """Authn-open conversation gate: any authenticated peer may talk.
+        """Agent-turn gate: identity ≠ permission — strangers get NO turns.
 
-        Elevated / side-effect methods use :meth:`allows_method` (fail-closed by tier).
-        ``A2A_TRUSTED_PEERS`` remains a deprecated alias mapping to the trusted tier.
+        A Passport verifies who the peer is, not that the owner granted them
+        tools. Turn access is owner opt-in: ``A2A_PEER_TIERS=<id>:trusted``
+        (legacy ``A2A_TRUSTED_PEERS`` folds into the same map). When set,
+        ``A2A_ALLOWED_USERS`` is honoured as an additional allowlist — listed
+        peers still need the trusted tier for turns
+        (delta review 2026-12-15, item 5).
         """
-        if self.passport_mode():
-            return True
+        ident = (identity or "").strip()
+        if self.allowed_users and ident not in self.allowed_users:
+            return False
         if self.allow_all_users:
             return True
+        if self.passport_mode():
+            return self.peer_tier(ident) == PeerTier.TRUSTED
         if not self.trusted_peers:
             return False
-        return identity in self.trusted_peers
+        return ident in self.trusted_peers
 
     def allows_method(self, identity: str, method: str) -> bool:
-        """Authz: strangers converse/read; trusted-only methods need trusted tier."""
+        """Authz: strangers keep discovery + peer-scoped reads; turns are trusted-only."""
         method = (method or "").strip()
         if not method:
             return False
-        tier = self.peer_tier(identity)
-        if method in _TRUSTED_ONLY_METHODS:
+        ident = (identity or "").strip()
+        if self.allowed_users and ident not in self.allowed_users:
+            return False
+        tier = self.peer_tier(ident)
+        if method in _TURN_METHODS or method in _TRUSTED_ONLY_METHODS:
             return _TIER_RANK[tier] >= _TIER_RANK[PeerTier.TRUSTED]
         if method in _STRANGER_METHODS:
             return True
