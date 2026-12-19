@@ -195,7 +195,7 @@ def _setup_argparse(subparser) -> None:
     p_vf.add_argument(
         "--rpc",
         action="store_true",
-        help="Also bind Passport key + tip via NEAR RPC (NEAR_RPC_URL + NEAR_CONTRACT_ID)",
+        help="Also bind Passport key + tip via NEAR RPC (plugin NEAR_RPC_URL + NEAR_CONTRACT_ID)",
     )
     p_vf.add_argument(
         "--skip-hmac-api",

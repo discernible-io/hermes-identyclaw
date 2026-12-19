@@ -5,6 +5,7 @@
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import {
+  applyPluginNearRpcEnv,
   defaultBaseUrl,
   loadJwt,
   loadNearCredentials,
@@ -236,6 +237,7 @@ export async function verifyFile({
   };
 
   if (useRpc) {
+    applyPluginNearRpcEnv();
     const { verifyFileViaRpc } = loadVerifyRpc();
     return verifyFileViaRpc({
       ...opts,

@@ -85,6 +85,41 @@ def _env_config(name: str) -> str:
     return (os.getenv(name) or "").strip()
 
 
+def _read_dotenv_key(path: Path, key: str) -> str:
+    """Read one KEY=value from a dotenv file. Does not import other keys."""
+    try:
+        text = path.read_text(encoding="utf-8")
+    except OSError:
+        return ""
+    for raw in text.splitlines():
+        line = raw.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        name, value = line.split("=", 1)
+        name = name.strip()
+        if name.startswith("export "):
+            name = name[7:].strip()
+        if name != key:
+            continue
+        value = value.strip()
+        if len(value) >= 2 and value[0] == value[-1] and value[0] in {'"', "'"}:
+            value = value[1:-1].strip()
+        return value
+    return ""
+
+
+DEFAULT_NEAR_RPC_URL = "https://rpc.mainnet.fastnear.com"
+
+
+def resolve_near_rpc_url() -> str:
+    """Plugin/profile NEAR RPC: secret_scope/env, then $HERMES_HOME/.env, else FastNear."""
+    configured = _env_config("NEAR_RPC_URL")
+    if configured:
+        return configured
+    from_profile = _read_dotenv_key(hermes_home() / ".env", "NEAR_RPC_URL")
+    return from_profile or DEFAULT_NEAR_RPC_URL
+
+
 def hermes_home() -> Path:
     """Resolve the active Hermes profile home (per call, not launch-time)."""
     try:
@@ -565,6 +600,7 @@ def _child_env() -> dict[str, str]:
     env["IDENTYCLAW_HOME"] = home
     env.setdefault("HOME", os.environ.get("HOME") or home)
     env.setdefault("PATH", os.environ.get("PATH") or "/usr/bin:/bin")
+    env["NEAR_RPC_URL"] = resolve_near_rpc_url()
     creds = ensure_near_credentials_env(mutate_process=False)
     if not creds:
         state = load_plugin_state()

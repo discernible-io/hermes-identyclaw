@@ -229,6 +229,7 @@ Layout under `$HERMES_HOME` (or `HERMES_APP_DIR` / `IDENTYCLAW_HOME`):
 - `secrets/near-credentials/.active` — basename of the live credentials file
 - `secrets/identyclaw/jwt-*.txt` — cached host JWTs
 - `NEAR_CREDENTIALS_FILE_PATH` — declared as `optional_env` (install may prompt; pins the live key)
+- `NEAR_RPC_URL` — optional override. The plugin defaults to FastNear (`https://rpc.mainnet.fastnear.com`). Set this in process env or `$HERMES_HOME/.env` to use another RPC.
 
 Minimal `$HERMES_HOME/.env`:
 

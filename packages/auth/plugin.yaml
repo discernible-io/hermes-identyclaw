@@ -1,6 +1,6 @@
 name: identyclaw-auth
 label: IdentyClaw Auth
-version: 0.4.16
+version: 0.4.17
 manifest_version: 2
 api_version: 1
 description: >
@@ -100,9 +100,10 @@ optional_env:
     password: false
   - name: NEAR_RPC_URL
     description: >
-      NEAR RPC endpoint for verify_file --rpc Passport key / tip binding
-      (e.g. https://rpc.mainnet.fastnear.com).
-    prompt: "(optional) NEAR RPC URL for file-sign --rpc"
+      NEAR RPC endpoint used by the auth sidecar (RoditClient) and by
+      verify_file --rpc Passport key / tip binding. Default:
+      https://rpc.mainnet.fastnear.com. Set this to use another RPC.
+    prompt: "(optional) NEAR RPC URL (blank = FastNear)"
     password: false
   - name: NEAR_CONTRACT_ID
     description: >

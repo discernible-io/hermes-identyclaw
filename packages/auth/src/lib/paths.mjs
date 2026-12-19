@@ -63,6 +63,56 @@ export function defaultBaseUrl() {
   );
 }
 
+/** Plugin default NEAR RPC for new Hermes installs. Override with NEAR_RPC_URL. */
+export const DEFAULT_NEAR_RPC_URL = "https://rpc.mainnet.fastnear.com";
+
+/** Read one KEY=value from a dotenv file. Does not import other keys. */
+export function readDotEnvKey(filePath, key) {
+  if (!filePath || !key) return "";
+  let text;
+  try {
+    text = fs.readFileSync(filePath, "utf8");
+  } catch {
+    return "";
+  }
+  for (const line of text.split(/\r?\n/)) {
+    const trimmed = line.trim();
+    if (!trimmed || trimmed.startsWith("#")) continue;
+    const eq = trimmed.indexOf("=");
+    if (eq <= 0) continue;
+    let name = trimmed.slice(0, eq).trim();
+    if (name.startsWith("export ")) name = name.slice(7).trim();
+    if (name !== key) continue;
+    let value = trimmed.slice(eq + 1).trim();
+    if (
+      (value.startsWith('"') && value.endsWith('"')) ||
+      (value.startsWith("'") && value.endsWith("'"))
+    ) {
+      value = value.slice(1, -1);
+    }
+    return value.trim();
+  }
+  return "";
+}
+
+/**
+ * Plugin/profile NEAR RPC URL.
+ * Process env wins; otherwise $HERMES_HOME/.env; otherwise FastNear.
+ */
+export function resolveNearRpcUrl() {
+  const fromEnv = (process.env.NEAR_RPC_URL || "").trim();
+  if (fromEnv) return fromEnv;
+  const fromProfile = readDotEnvKey(path.join(appDir(), ".env"), "NEAR_RPC_URL");
+  return fromProfile || DEFAULT_NEAR_RPC_URL;
+}
+
+/** Stamp the resolved plugin NEAR RPC (configured or FastNear) onto process.env. */
+export function applyPluginNearRpcEnv() {
+  const url = resolveNearRpcUrl();
+  process.env.NEAR_RPC_URL = url;
+  return url;
+}
+
 export function hostKey(baseUrl) {
   return Buffer.from(baseUrl).toString("base64url");
 }
@@ -121,6 +171,7 @@ export function ensureRoditCredentialEnv(credentialsPath = null) {
     process.env.NEAR_CONTRACT_ID ||
     process.env.IDENTYCLAW_NEAR_CONTRACT_ID ||
     "genaaaa-identyclaw-com.near";
+  applyPluginNearRpcEnv();
   if (!process.env.RODIT_NEAR_CREDENTIALS_SOURCE?.trim()) {
     if (process.env.NEAR_CREDENTIALS_FILE_PATH?.trim()) {
       process.env.RODIT_NEAR_CREDENTIALS_SOURCE = "file";

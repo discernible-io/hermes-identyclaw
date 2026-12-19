@@ -431,7 +431,7 @@ VERIFY_FILE = {
                 "type": "boolean",
                 "description": (
                     "Also bind roditId → current Passport owner key via NEAR RPC "
-                    "(requires NEAR_RPC_URL + NEAR_CONTRACT_ID)"
+                    "(requires plugin NEAR_RPC_URL + NEAR_CONTRACT_ID)"
                 ),
             },
             "skip_hmac_api": {

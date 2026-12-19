@@ -91,7 +91,7 @@ call, so never use them in scripts or loops):
 | fetch_timestamp | `hermes identyclaw fetch_timestamp [--hash HEX]` | API quorum time only (holanonce16ts or sign-hash); **no agent sig** |
 | sign_file | `hermes identyclaw sign_file (--path FILE \| --hash HEX) --addressee ID [--claim TYPE] [--use-sign-hash]` | detached package; default holanonce; **sign local** |
 | witness_hash | `hermes identyclaw witness_hash (--path FILE \| --hash HEX) --addressee ID` | `claim.type=witness` + sign-hash mint + local Ed25519 |
-| verify_file | `hermes identyclaw verify_file (--path FILE \| --hash HEX) --sig PKG [--rpc]` | `@rodit/verify-signature` + optional NEAR `--rpc`; human report |
+| verify_file | `hermes identyclaw verify_file (--path FILE \| --hash HEX) --sig PKG [--rpc]` | `@rodit/verify-signature` + optional NEAR `--rpc` (plugin default FastNear; override `NEAR_RPC_URL`); human report |
 | sidecar | `hermes identyclaw sidecar status\|start\|stop` | socket `/health`, not the pidfile |
 | selftest | `hermes identyclaw selftest` | HOLA mint → verify, plus webhook gateway; names the dead leg |
 
