@@ -123,14 +123,20 @@ export async function apiRequest({
   // fetch (rooptions spread). Abort maps to a 504-style error message.
   let roptions = {
     baseUrl,
-    autoRefresh: refreshOn401,
+    // rodit-auth-be 12: autoRefresh is ignored — the SDK's single session
+    // path re-reads the tokenStore and retries once on 401 itself; a 401
+    // that reaches us means the cached token is definitively dead.
     fullResponse: true,
     headers: { accept: "application/json" },
   };
+  let timedOut = null;
   if (timeoutMs && Number(timeoutMs) > 0) {
     const controller = new AbortController();
     const timer = setTimeout(
-      () => controller.abort(new Error(`request timed out after ${timeoutMs}ms`)),
+      () => {
+        timedOut = `request timed out after ${timeoutMs}ms`;
+        controller.abort(new Error(timedOut));
+      },
       Number(timeoutMs)
     );
     roptions = { ...roptions, signal: controller.signal };
@@ -141,6 +147,51 @@ export async function apiRequest({
     }
   } else {
     var res = await client.request(methodUpper, path, data, roptions);
+  }
+  // rodit-auth-be 12 removed client-side re-login: a 401 here means the
+  // store was re-read and still dead. Re-login TARGETING THIS gate (never
+  // the home default) and retry once (the 0.4.15 contract, now plugin-
+  // owned). Not ensureSession(): that prefers the stale disk token and
+  // requires the NEAR credentials dir — login_server runs on the client's
+  // own credentials.
+  if (res.status === 401 && refreshOn401) {
+    let fresh = null;
+    try {
+      const login = await client.login_server({ apiEndpoint: baseUrl });
+      fresh = login?.jwt_token || null;
+    } catch {
+      fresh = null; // surface the original 401 via the retry below
+    }
+    if (fresh) {
+      try {
+        let tokenId = null;
+        try {
+          tokenId = (await client.getConfigOwnRodit())?.own_rodit?.token_id || null;
+        } catch {
+          /* optional */
+        }
+        saveJwt(fresh, baseUrl, { tokenId, accountid: null });
+      } catch {
+        /* disk cache is best-effort; the client store already holds it */
+      }
+    }
+    let retry = null;
+    if (timeoutMs && Number(timeoutMs) > 0) {
+      const controller = new AbortController();
+      const timer = setTimeout(
+        () => controller.abort(new Error(`request timed out after ${timeoutMs}ms`)),
+        Number(timeoutMs)
+      );
+      roptions = { ...roptions, signal: controller.signal };
+      try {
+        retry = await client.request(methodUpper, path, data, roptions);
+      } finally {
+        clearTimeout(timer);
+      }
+    } else {
+      retry = await client.request(methodUpper, path, data, roptions);
+    }
+    res = retry;
   }
   return {
     ok: res.ok,
