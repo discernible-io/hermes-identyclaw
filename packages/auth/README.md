@@ -123,6 +123,14 @@ the probe moved). Probe errors never mask the call — the main request runs.
 Writes and one-off reads don't need a probe. Per-call `timeout` (seconds) is
 also available on the tool.
 
+#### Transient `403 INVALID_TOKEN` is NEAR-RPC rate limiting — not a session bug
+
+The tools re-login **only on 401** (dead/rotated session). A fleet-wide
+`403 INVALID_TOKEN` that self-heals after a minute is NEAR-RPC rate limiting
+on the gate's side (documented by the atelier gate since 1.6.1): do NOT
+force `ensure_session --force`, do NOT delete `jwt-*.txt` — wait and retry.
+Deleting a live session over a 403 is the classic self-inflicted outage.
+
 Sidecar health is a socket check of `GET /health` (service `hermes-identyclaw-auth`). A pidfile is not liveness. Plugin and sidecar must agree on API `v1` (`POST /v1/login_server`); a skew returns `SIDECAR_VERSION_MISMATCH` instead of a 401 cascade. The pin is `sidecar-compat.lock.json`.
 
 ```bash

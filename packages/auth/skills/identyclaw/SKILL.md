@@ -80,6 +80,9 @@ identyclaw_request(method="POST", path="/v1/work", body='…') # writes: no prob
 Rules: probe on polls and heartbeat reads, not on writes; expect
 `unchanged: true` + cached body when nothing moved. `verify_file` with
 `rpc`/`skip_tip_check` runs the deeper CLI verification (rare, one-shot).
+A transient fleet-wide `403 INVALID_TOKEN` that self-heals is NEAR-RPC rate
+limiting on the gate — never force a re-login or delete `jwt-*.txt` for it
+(re-login is only for 401s).
 
 The per-op CLI spellings below exist for humans and debugging only:
 
