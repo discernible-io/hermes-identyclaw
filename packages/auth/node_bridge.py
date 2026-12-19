@@ -753,11 +753,18 @@ def host_request(
     *,
     body: Optional[str] = None,
     base: Optional[str] = None,
+    probe: Optional[str] = None,
+    timeout: Optional[float] = None,
 ) -> dict[str, Any]:
     """Host API call on the sidecar's warm RoditClient session when it is up.
 
     Falls back to a local idcp (cold RoditClient init per process) when the
     sidecar is down or predates POST /v1/request.
+
+    probe: cheap absolute path (e.g. a version/tip endpoint) that change-gates
+    the call — when its response is unchanged since the last identical
+    request, the sidecar replays the cached result (unchanged: true). Only
+    honored on the sidecar path; the idcp fallback always runs the real call.
     """
     try:
         healthy = sidecar_health()
@@ -769,8 +776,15 @@ def host_request(
             payload["body"] = body
         if base:
             payload["baseUrl"] = base
+        if probe:
+            payload["probe"] = probe
+        if timeout and float(timeout) > 0:
+            payload["timeoutMs"] = int(float(timeout) * 1000)
+        http_timeout = float(timeout) + 5.0 if timeout and float(timeout) > 0 else 120.0
         try:
-            result = sidecar_request("POST", "/v1/request", body=payload, timeout=120.0)
+            result = sidecar_request(
+                "POST", "/v1/request", body=payload, timeout=http_timeout
+            )
         except (OSError, ValueError):
             result = None
         stale_sidecar = isinstance(result, dict) and result.get("error") == "not found"
@@ -782,6 +796,8 @@ def host_request(
         argv.extend(["--body", body])
     if base:
         argv.extend(["--base", base])
+    if timeout and float(timeout) > 0:
+        return run_idcp(argv, timeout=timeout)
     return run_idcp(argv)
 
 

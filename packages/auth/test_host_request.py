@@ -72,9 +72,46 @@ class HostRequestTest(unittest.TestCase):
             hr.call_args_list,
             [
                 mock.call("GET", "/api/me/identity", base="https://a"),
-                mock.call("GET", "/v1/tip", body=None, base=None),
+                mock.call(
+                    "GET",
+                    "/v1/tip",
+                    body=None,
+                    base=None,
+                    probe=None,
+                    timeout=None,
+                ),
             ],
         )
+
+    def test_probe_and_timeout_passed_to_sidecar(self) -> None:
+        with mock.patch.object(node_bridge, "sidecar_health", return_value=True), mock.patch.object(
+            node_bridge, "sidecar_request", return_value=OK
+        ) as sc, mock.patch.object(node_bridge, "run_idcp") as idcp:
+            out = node_bridge.host_request(
+                "GET", "/v1/feed", base="https://a", probe="/v1/tip", timeout=8.0
+            )
+        self.assertEqual(out, OK)
+        sc.assert_called_once_with(
+            "POST",
+            "/v1/request",
+            body={
+                "method": "GET",
+                "path": "/v1/feed",
+                "baseUrl": "https://a",
+                "probe": "/v1/tip",
+                "timeoutMs": 8000,
+            },
+            timeout=13.0,
+        )
+        idcp.assert_not_called()
+
+    def test_probe_ignored_on_idcp_fallback(self) -> None:
+        with mock.patch.object(node_bridge, "sidecar_health", return_value=False), mock.patch.object(
+            node_bridge, "sidecar_request"
+        ) as sc, mock.patch.object(node_bridge, "run_idcp", return_value=OK) as idcp:
+            node_bridge.host_request("GET", "/v1/feed", probe="/v1/tip")
+        sc.assert_not_called()
+        idcp.assert_called_once_with(["request", "GET", "/v1/feed"])
 
 
 if __name__ == "__main__":

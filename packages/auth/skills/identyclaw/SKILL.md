@@ -6,10 +6,11 @@ description: >-
   files (detached identyclaw.filesign.v1), resolving Passport IDs, discovering
   agents, A2A peer calls with Passport auth, RODiT-signed webhooks, or reading
   IdentyClaw API documentation. Requires a NEAR implicit account and Passport
-  mint on api.identyclaw.com. On Hermes, prefer `hermes identyclaw …` or the
-  identyclaw_* tools (secrets under $HERMES_HOME/secrets/). Peer A2A/hooks need
-  the auth sidecar on :9910 plus the A2A/webhook plugins.
-version: 1.7.1
+  mint on api.identyclaw.com. On Hermes, use the identyclaw_* tools — they run
+  on the warm auth sidecar (secrets under $HERMES_HOME/secrets/). The
+  `hermes identyclaw` CLI is for humans/debug only (slow Python startup).
+  Peer A2A/hooks need the auth sidecar on :9910 plus the A2A/webhook plugins.
+version: 1.8.0
 author: Discernible IO
 license: MIT
 compatibility: >-
@@ -29,9 +30,12 @@ metadata:
 (`doc:skills`, `doc:reference:agent-frameworks`). Passport signing / timestamps
 go through this plugin’s tools + API — not an agent-side identity MCP.
 
-Hermes uses the **host login** path for API sessions (`hermes identyclaw` / `idcp`).
-Peer A2A and RODiT `/hooks/*` use the **auth sidecar** + platform plugins — do not
-hand-roll Ed25519 or paste JWTs into chat.
+Hermes uses the **sidecar path** for API calls: the `identyclaw_*` tools run on
+the warm auth sidecar (127.0.0.1:9910) and fall back to a cold local `idcp`
+process if the sidecar is down. The `hermes identyclaw` CLI is the same logic
+but pays ~10s of Python startup per invocation — fine for a human, wrong for
+scripts and loops. Peer A2A and RODiT `/hooks/*` use the auth sidecar +
+platform plugins — do not hand-roll Ed25519 or paste JWTs into chat.
 
 ## Layout
 
@@ -49,7 +53,28 @@ Load this skill as `skill_view("identyclaw-auth:identyclaw")`.
 
 ## Agent-facing ops
 
-Prefer tools (`identyclaw_me`, …) or:
+**API calls (reads and writes) go through the `identyclaw_request` tool — that
+is the one path.** It runs sidecar-first and falls back to `idcp` on its own;
+do not pick between them. For repeated reads of a slow endpoint (feeds,
+health, polls), pass `probe`: a cheap path whose response gates the call —
+when the probe response is unchanged since the last identical request, the
+cached result replays (`unchanged: true`) and the slow endpoint is not hit.
+
+```
+identyclaw_request(method="GET", path="/v1/feed?limit=20", probe="/v1/tip")
+identyclaw_request(method="GET", path="/v1/feed/health", probe="/v1/tip")
+identyclaw_request(method="GET", path="/v1/pieces/{id}")     # no probe needed
+identyclaw_request(method="POST", path="/v1/work", body='…') # writes: no probe
+identyclaw_request(method="GET", path="/v1/feed/health", probe="/v1/tip", timeout=20)
+```
+
+Rules: probe on polls and heartbeat reads, not on writes; expect
+`unchanged: true` + cached body when nothing moved; never poll
+`/v1/feed/health` in a loop without a probe; keep feed `limit` small.
+
+Other ops (prefer the matching `identyclaw_*` tool; the `hermes identyclaw`
+commands are the human/debug spelling of the same ops — one ~10s startup per
+call, so never use them in scripts or loops):
 
 | Op | Command | Returns |
 |----|---------|---------|
@@ -57,7 +82,7 @@ Prefer tools (`identyclaw_me`, …) or:
 | ensure_session | `hermes identyclaw ensure_session [--force] [--base URL]` | advanced: force / federated / debug — metadata only, **never** full JWT |
 | logout | `hermes identyclaw logout [--base URL]` | `POST /api/logout` + clear cached JWT |
 | list_sessions | `hermes identyclaw list_sessions` | cached hosts; no JWTs |
-| request | `hermes identyclaw request METHOD /api/path [--body JSON]` | host injects Bearer |
+| request | `hermes identyclaw request METHOD /api/path [--body JSON]` | host injects Bearer — **debug only; scripts use the `identyclaw_request` tool** |
 | create_hola | `hermes identyclaw create_hola [--recipient MUNDO\|peerTokenId]` | HOLA string; **recipient: no spaces** (bare `token_id` only) |
 | verify_hola | `hermes identyclaw verify_hola --hola '…' [--expected MUNDO]` | verify JSON |
 | encode_qr / decode_qr | `hermes identyclaw encode_qr --text '…'` / `decode_qr --text '…'` | QR PNG base64 / parse HOLA or `/o/{26}` offer — **not** possession proof |

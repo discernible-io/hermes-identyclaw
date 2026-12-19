@@ -305,6 +305,11 @@ def _handle(args) -> None:
         sys.exit(2)
 
     if cmd == "request":
+        print(
+            "note: scripts should use the identyclaw_request tool (sidecar, "
+            "probe change-gating) instead of this command",
+            file=sys.stderr,
+        )
         sys.exit(
             _print(
                 node_bridge.host_request(
@@ -316,6 +321,10 @@ def _handle(args) -> None:
             )
         )
     if cmd == "me":
+        print(
+            "note: scripts should use the identyclaw_me tool instead of this command",
+            file=sys.stderr,
+        )
         sys.exit(
             _print(
                 node_bridge.host_request(

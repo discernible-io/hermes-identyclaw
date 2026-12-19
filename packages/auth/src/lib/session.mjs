@@ -97,6 +97,7 @@ export async function apiRequest({
   body = null,
   baseUrl = defaultBaseUrl(),
   refreshOn401 = true,
+  timeoutMs = null,
 } = {}) {
   if (!path || !path.startsWith("/")) {
     throw new Error("path must be an absolute API path, e.g. /api/me/identity");
@@ -118,12 +119,29 @@ export async function apiRequest({
   }
 
   const client = await getHostSessionClient();
-  const res = await client.request(methodUpper, path, data, {
+  // Optional per-request timeout: surfaced as an AbortSignal to the SDK's
+  // fetch (rooptions spread). Abort maps to a 504-style error message.
+  let roptions = {
     baseUrl,
     autoRefresh: refreshOn401,
     fullResponse: true,
     headers: { accept: "application/json" },
-  });
+  };
+  if (timeoutMs && Number(timeoutMs) > 0) {
+    const controller = new AbortController();
+    const timer = setTimeout(
+      () => controller.abort(new Error(`request timed out after ${timeoutMs}ms`)),
+      Number(timeoutMs)
+    );
+    roptions = { ...roptions, signal: controller.signal };
+    try {
+      var res = await client.request(methodUpper, path, data, roptions);
+    } finally {
+      clearTimeout(timer);
+    }
+  } else {
+    var res = await client.request(methodUpper, path, data, roptions);
+  }
   return {
     ok: res.ok,
     status: res.status,

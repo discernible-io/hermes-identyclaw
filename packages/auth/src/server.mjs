@@ -5,8 +5,12 @@
  *   GET  /health
  *   GET  /v1/sessions
  *   POST /v1/logout           { baseUrl? } → { ok, cleared, baseUrl, remote }
- *   POST /v1/request          { method, path, body?, baseUrl? } → { ok, status, baseUrl, path, body }
- *                               (host API call on the warm RoditClient session)
+ *   POST /v1/request          { method, path, body?, baseUrl?, probe?, timeoutMs? }
+ *                               → { ok, status, baseUrl, path, body, unchanged, probe? }
+ *                               (host API call on the warm RoditClient session;
+ *                                probe = cheap path that change-gates the call —
+ *                                when the probe response is stable, the cached
+ *                                previous result replays with unchanged:true)
  *   GET  /v1/own_passport     → { ok, owner_id, token_id, issuer, webhook_url }
  *   POST /v1/validate_jwt     { token } → { valid, identity/token_id, … }
  *                               (aud/iss from RoditClient.getConfigOwnRodit)
@@ -53,9 +57,17 @@ import {
   loadOrCreateSidecarToken,
 } from "./lib/local-auth.mjs";
 import { healthPayload, versionMismatchBody } from "./lib/sidecar-api.mjs";
+import {
+  ProbeCache,
+  normalizeProbe,
+  probeCacheKey,
+  resolveWithProbe,
+} from "./lib/probe-cache.mjs";
 
 const DEFAULT_HOST = "127.0.0.1";
 const DEFAULT_PORT = Number(process.env.IDENTYCLAW_AUTH_PORT || 9910);
+// Change-gate cache for probed /v1/request calls (per sidecar process).
+const probeCache = new ProbeCache({ maxEntries: 64 });
 
 function sendJson(res, status, payload) {
   const body = JSON.stringify(payload);
@@ -183,11 +195,40 @@ export function createAuthServer({
             error: "method and an absolute path (e.g. /api/me/identity) are required",
           });
         }
-        const result = await apiRequest({
-          method: String(body.method),
+        const timeoutMs =
+          Number(body.timeoutMs) > 0 ? Number(body.timeoutMs) : null;
+        let probeSpec = null;
+        try {
+          probeSpec = normalizeProbe(body.probe);
+        } catch (err) {
+          return sendJson(res, 400, { ok: false, error: err?.message || "bad probe" });
+        }
+        const mainKey = probeCacheKey({
+          baseUrl,
+          method: body.method,
           path: apiPath,
           body: body.body ?? null,
-          baseUrl,
+        });
+        const result = await resolveWithProbe({
+          probe: probeSpec,
+          mainKey,
+          cache: probeCache,
+          runProbe: () =>
+            apiRequest({
+              method: probeSpec.method,
+              path: probeSpec.path,
+              body: probeSpec.body,
+              baseUrl,
+              timeoutMs,
+            }),
+          runMain: () =>
+            apiRequest({
+              method: String(body.method),
+              path: apiPath,
+              body: body.body ?? null,
+              baseUrl,
+              timeoutMs,
+            }),
         });
         return sendJson(res, 200, result);
       }

@@ -108,6 +108,20 @@ REQUEST = {
                 "type": "string",
                 "description": "API base URL override",
             },
+            "probe": {
+                "type": "string",
+                "description": (
+                    "Optional cheap absolute path (e.g. a version or tip "
+                    "endpoint) that gates this call: when the probe response "
+                    "is unchanged since the last identical request, the "
+                    "cached result replays (unchanged: true) and the slow "
+                    "call is skipped. Use for read loops (feeds, health)."
+                ),
+            },
+            "timeout": {
+                "type": "number",
+                "description": "Optional per-call timeout in seconds",
+            },
         },
         "required": ["method", "path"],
     },

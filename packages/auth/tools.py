@@ -50,12 +50,19 @@ def identyclaw_request(args: dict, **kwargs) -> str:
     path = str(args.get("path") or "").strip()
     if not method or not path:
         return _dumps({"ok": False, "error": "method and path are required"})
+    timeout_raw = args.get("timeout")
+    try:
+        timeout = float(timeout_raw) if timeout_raw else None
+    except (TypeError, ValueError):
+        timeout = None
     return _dumps(
         node_bridge.host_request(
             method,
             path,
             body=str(args["body"]) if args.get("body") else None,
             base=str(args["base"]) if args.get("base") else None,
+            probe=str(args["probe"]) if args.get("probe") else None,
+            timeout=timeout,
         )
     )
 

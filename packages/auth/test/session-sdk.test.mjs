@@ -192,6 +192,32 @@ describe("sidecar POST /v1/request", () => {
     assert.equal(res.status, 400);
   });
 
+  it("change-gates a probed call: stable probe replays the cached result", async () => {
+    const seen = [];
+    globalThis.fetch = async (url, opts) => {
+      seen.push(url);
+      if (url === `${GATE}/v1/tip`) return jsonResponse(200, { sha: "same" });
+      return jsonResponse(200, { events: ["e1"] });
+    };
+    try {
+      const body = { method: "GET", path: "/v1/feed", baseUrl: GATE, probe: "/v1/tip" };
+      const first = await call(body);
+      assert.equal(first.status, 200);
+      const firstJson = await first.json();
+      assert.equal(firstJson.unchanged, false);
+      assert.deepEqual(seen, [`${GATE}/v1/tip`, `${GATE}/v1/feed`]);
+
+      seen.length = 0;
+      const second = await call(body);
+      const secondJson = await second.json();
+      assert.equal(secondJson.unchanged, true, "cached replay on stable probe");
+      assert.deepEqual(secondJson.body, { events: ["e1"] });
+      assert.deepEqual(seen, [`${GATE}/v1/tip`], "feed not re-fetched");
+    } finally {
+      globalThis.fetch = prevFetch;
+    }
+  });
+
   it("proxies the host API call on the session client", async () => {
     globalThis.fetch = async (url, opts) => {
       assert.equal(url, `${GATE}/v1/tip`);
@@ -207,6 +233,7 @@ describe("sidecar POST /v1/request", () => {
         baseUrl: GATE,
         path: "/v1/tip",
         body: { sha: "abc" },
+        unchanged: false,
       });
     } finally {
       globalThis.fetch = prevFetch;

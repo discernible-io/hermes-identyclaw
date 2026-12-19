@@ -98,11 +98,30 @@ same way login does (`IDENTYCLAW_BASE_URL` / `IDENTYCLAW_ALLOWED_BASE_URLS`).
 Host API sessions (login, `New-Token` renewal, 401 re-login) are owned by
 `@rodit/rodit-auth-be` `RoditClient`; tokens persist in
 `secrets/identyclaw/jwt-<host>.txt`. `identyclaw_request` / `identyclaw_me`
-(and `hermes identyclaw request|me`) use the running sidecar's warm session via
-`POST /v1/request` (~50–130 ms per call) and fall back to a local `idcp`
-(~0.8 s, cold client init) when the sidecar is down. Prefer the
-`identyclaw_*` tools over shelling out to `hermes identyclaw …`: the Hermes CLI
-itself takes ~10 s to start.
+use the running sidecar's warm session via `POST /v1/request`
+(~50–130 ms per call) and fall back to a local `idcp` (~0.8 s, cold client
+init) when the sidecar is down — the tools choose automatically; never
+hand-pick a transport. **API calls from agents and scripts go through these
+tools, full stop.** `hermes identyclaw request|me` remain for humans and
+debug (the Hermes CLI itself takes ~10 s to start).
+
+#### Change-gated reads (`probe`)
+
+Slow read endpoints (feeds, health walks) that move only when a cheap
+version endpoint moves can be change-gated: pass `probe` — a cheap absolute
+path — to `identyclaw_request`. The sidecar runs the probe first and, when
+its response is unchanged since the last identical request, replays the
+cached result with `unchanged: true` instead of re-running the slow call.
+
+```
+identyclaw_request(method="GET", path="/v1/feed?limit=20", probe="/v1/tip")
+```
+
+Any gate exposing a stable version endpoint works; the sidecar cache is
+in-memory and capped. `unchanged: false` means the call ran (first time or
+the probe moved). Probe errors never mask the call — the main request runs.
+Writes and one-off reads don't need a probe. Per-call `timeout` (seconds) is
+also available on the tool.
 
 Sidecar health is a socket check of `GET /health` (service `hermes-identyclaw-auth`). A pidfile is not liveness. Plugin and sidecar must agree on API `v1` (`POST /v1/login_server`); a skew returns `SIDECAR_VERSION_MISMATCH` instead of a 401 cascade. The pin is `sidecar-compat.lock.json`.
 
@@ -132,7 +151,7 @@ bash "$HERMES_HOME/plugins/identyclaw-auth/scripts/install-stock-hermes.sh" \
 | `hermes identyclaw logout [--base URL]` | `POST /api/logout` + clear cached JWT |
 | `hermes identyclaw me` | Passport identity |
 | `hermes identyclaw list_sessions` | Cached hosts (no JWTs) |
-| `hermes identyclaw request METHOD /api/path` | Bearer-injected API call |
+| `hermes identyclaw request METHOD /api/path` | Bearer-injected API call — debug only; scripts/tools use `identyclaw_request` |
 | `hermes identyclaw create_hola` / `verify_hola` | HOLA handshake (`@rodit/hola-client` / `@rodit/verify-hola`) |
 | `hermes identyclaw encode_qr` / `decode_qr` | QR PNG / parse (`@rodit/hola-qr`) — face ≠ proof |
 | `hermes identyclaw encode_mfsk` / `decode_mfsk` | 4-tone MFSK PCM or mono WAV (`@rodit/hola-mfsk` 0.1.2 PHY) |
