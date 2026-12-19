@@ -95,6 +95,15 @@ token file). Non-loopback `IDENTYCLAW_AUTH_HOST` requires
 `IDENTYCLAW_AUTH_HOST_ALLOW_NON_LOOPBACK=true`. Verify tools allowlist `--base` the
 same way login does (`IDENTYCLAW_BASE_URL` / `IDENTYCLAW_ALLOWED_BASE_URLS`).
 
+Host API sessions (login, `New-Token` renewal, 401 re-login) are owned by
+`@rodit/rodit-auth-be` `RoditClient`; tokens persist in
+`secrets/identyclaw/jwt-<host>.txt`. `identyclaw_request` / `identyclaw_me`
+(and `hermes identyclaw request|me`) use the running sidecar's warm session via
+`POST /v1/request` (~50–130 ms per call) and fall back to a local `idcp`
+(~0.8 s, cold client init) when the sidecar is down. Prefer the
+`identyclaw_*` tools over shelling out to `hermes identyclaw …`: the Hermes CLI
+itself takes ~10 s to start.
+
 Sidecar health is a socket check of `GET /health` (service `hermes-identyclaw-auth`). A pidfile is not liveness. Plugin and sidecar must agree on API `v1` (`POST /v1/login_server`); a skew returns `SIDECAR_VERSION_MISMATCH` instead of a 401 cascade. The pin is `sidecar-compat.lock.json`.
 
 ```bash

@@ -747,6 +747,44 @@ def sidecar_request(
         return {"ok": False, "error": str(e), "status": e.code}
 
 
+def host_request(
+    method: str,
+    path: str,
+    *,
+    body: Optional[str] = None,
+    base: Optional[str] = None,
+) -> dict[str, Any]:
+    """Host API call on the sidecar's warm RoditClient session when it is up.
+
+    Falls back to a local idcp (cold RoditClient init per process) when the
+    sidecar is down or predates POST /v1/request.
+    """
+    try:
+        healthy = sidecar_health()
+    except (OSError, ValueError):
+        healthy = False
+    if healthy:
+        payload: dict[str, Any] = {"method": method, "path": path}
+        if body:
+            payload["body"] = body
+        if base:
+            payload["baseUrl"] = base
+        try:
+            result = sidecar_request("POST", "/v1/request", body=payload, timeout=120.0)
+        except (OSError, ValueError):
+            result = None
+        stale_sidecar = isinstance(result, dict) and result.get("error") == "not found"
+        if isinstance(result, dict) and not stale_sidecar:
+            return result
+
+    argv = ["request", method, path]
+    if body:
+        argv.extend(["--body", body])
+    if base:
+        argv.extend(["--base", base])
+    return run_idcp(argv)
+
+
 def read_pid() -> Optional[int]:
     path = pidfile_path()
     if not path.is_file():

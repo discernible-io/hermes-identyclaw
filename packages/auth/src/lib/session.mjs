@@ -1,9 +1,9 @@
 /**
  * Hermes host-session glue: disk JWT cache under $HERMES_HOME/secrets.
  *
- * Login crypto / challenge signing comes from @rodit/rodit-auth-be
- * (`login_server` via loginServerToPeer). This module does not hand-roll
- * Ed25519 over /api/login.
+ * Session lifecycle (login, New-Token renewal, 401 re-login) is owned by
+ * @rodit/rodit-auth-be RoditClient; hostTokenStore persists its tokens in the
+ * jwt-<host>.txt cache so short-lived idcp processes share the sidecar's session.
  */
 import {
   defaultBaseUrl,
@@ -14,7 +14,7 @@ import {
   loadSessionsMeta,
   ensureSecretsLayout,
 } from "./paths.mjs";
-import { loginServerToPeer } from "./rodit.mjs";
+import { getHostSessionClient } from "./rodit.mjs";
 import { assertAllowedApiBaseUrl } from "./local-auth.mjs";
 
 /**
@@ -46,25 +46,36 @@ export async function ensureSession({
   }
 
   const creds = loadNearCredentials(null);
-  const login = await loginServerToPeer({
-    apiEndpoint: baseUrl,
-    credentialsPath: null,
-  });
+  const client = await getHostSessionClient();
+  // Federated targets are MITM-checked by the SDK (rodit_subjectuniqueidentifier_url).
+  const login = await client.login_server({ apiEndpoint: baseUrl });
+  if (!login?.jwt_token) {
+    throw new Error("login_server returned no jwt_token");
+  }
 
-  let tokenId = login.token_id || null;
+  let tokenId = null;
   try {
-    const meRes = await fetch(`${baseUrl}/api/me/identity`, {
-      headers: { authorization: `Bearer ${login.jwt_token}` },
+    const meRes = await client.request("GET", "/api/me/identity", null, {
+      baseUrl,
+      autoRefresh: false,
+      fullResponse: true,
     });
-    if (meRes.ok) {
-      const me = await meRes.json();
-      tokenId = me.tokenId || me.token_id || me.roditid || tokenId;
+    if (meRes.ok && meRes.body && typeof meRes.body === "object") {
+      tokenId = meRes.body.tokenId || meRes.body.token_id || meRes.body.roditid || null;
     }
   } catch {
     /* optional */
   }
+  if (!tokenId) {
+    try {
+      tokenId = (await client.getConfigOwnRodit())?.own_rodit?.token_id || null;
+    } catch {
+      /* optional */
+    }
+  }
 
-  const jwt_path = saveJwt(login.jwt_token, baseUrl, {
+  const jwt = loadJwt(baseUrl) || login.jwt_token;
+  const jwt_path = saveJwt(jwt, baseUrl, {
     tokenId,
     accountid: creds.accountid,
   });
@@ -73,7 +84,7 @@ export async function ensureSession({
     ok: true,
     reused: false,
     baseUrl,
-    jwt_length: login.jwt_token.length,
+    jwt_length: jwt.length,
     tokenId,
     accountid: creds.accountid,
     jwt_path,
@@ -90,54 +101,35 @@ export async function apiRequest({
   if (!path || !path.startsWith("/")) {
     throw new Error("path must be an absolute API path, e.g. /api/me/identity");
   }
-  let jwt = loadJwt(baseUrl);
-  if (!jwt) {
-    await ensureSession({ baseUrl, force: true });
-    jwt = loadJwt(baseUrl);
-  }
-
-  const doFetch = async (token) => {
-    const methodUpper = String(method || "GET").toUpperCase();
-    const opts = {
-      method: methodUpper,
-      headers: {
-        authorization: `Bearer ${token}`,
-        accept: "application/json",
-      },
-    };
-    // Always send JSON Content-Type on mutating methods. Body-less POSTs
-    // (e.g. /api/logout) otherwise get 415 from APIs that require the header.
-    if (body != null || ["POST", "PUT", "PATCH"].includes(methodUpper)) {
-      opts.headers["content-type"] = "application/json";
-      if (body != null) {
-        opts.body = typeof body === "string" ? body : JSON.stringify(body);
-      } else {
-        opts.body = "{}";
-      }
+  baseUrl = assertAllowedApiBaseUrl(baseUrl);
+  const methodUpper = String(method || "GET").toUpperCase();
+  let data = body;
+  if (typeof data === "string") {
+    try {
+      data = JSON.parse(data);
+    } catch {
+      throw new Error("body must be JSON");
     }
-    return fetch(`${baseUrl}${path}`, opts);
-  };
-
-  let res = await doFetch(jwt);
-  if (res.status === 401 && refreshOn401) {
-    await ensureSession({ baseUrl, force: true });
-    jwt = loadJwt(baseUrl);
-    res = await doFetch(jwt);
+  }
+  // Body-less mutations still send {} — APIs that require a JSON
+  // Content-Type (e.g. /api/logout) otherwise answer 415.
+  if (data == null && ["POST", "PUT", "PATCH"].includes(methodUpper)) {
+    data = {};
   }
 
-  const text = await res.text();
-  let json = null;
-  try {
-    json = JSON.parse(text);
-  } catch {
-    /* plain */
-  }
+  const client = await getHostSessionClient();
+  const res = await client.request(methodUpper, path, data, {
+    baseUrl,
+    autoRefresh: refreshOn401,
+    fullResponse: true,
+    headers: { accept: "application/json" },
+  });
   return {
     ok: res.ok,
     status: res.status,
     baseUrl,
     path,
-    body: json ?? text,
+    body: res.body ?? "",
   };
 }
 

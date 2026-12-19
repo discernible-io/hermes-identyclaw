@@ -3,7 +3,7 @@
  */
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
-import { ensureRoditCredentialEnv } from "./paths.mjs";
+import { ensureRoditCredentialEnv, hostTokenStore } from "./paths.mjs";
 
 const require = createRequire(import.meta.url);
 
@@ -41,6 +41,18 @@ export async function getClientClient(credentialsPath = null) {
     _clientClientPromise = RoditClient.create({ role: "client" });
   }
   return _clientClientPromise;
+}
+
+/**
+ * Client for host API sessions: RoditClient owns login, New-Token renewal and
+ * 401 re-login; tokens persist in the jwt-<host>.txt cache via hostTokenStore.
+ */
+export async function getHostSessionClient(credentialsPath = null) {
+  const client = await getClientClient(credentialsPath);
+  if (client.tokenStore !== hostTokenStore) {
+    client.setTokenStore(hostTokenStore);
+  }
+  return client;
 }
 
 export async function getAuthServices(credentialsPath = null) {
@@ -112,6 +124,11 @@ export function extractWebhookSessionId(opts) {
   const { extractWebhookSessionId: extract } = loadRoditAuthBe();
   const headers = normalizeHttpHeaders(opts?.headers);
   return extract({ ...opts, headers });
+}
+
+/** Inject the client-role RoditClient (tests only). */
+export function setClientClientForTests(client) {
+  _clientClientPromise = Promise.resolve(client);
 }
 
 /** Reset cached clients (tests only). */

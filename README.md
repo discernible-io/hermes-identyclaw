@@ -70,7 +70,7 @@ Each package has its own `plugin.yaml` version. Catalog pins the monorepo **git 
 
 | Package | Version |
 |---------|---------|
-| auth | 0.4.14 |
+| auth | 0.4.15 |
 | webhooks (+ A2A) | 0.3.5 |
 | a2a (source) | 0.3.6 |
 | presence | 0.1.5 |

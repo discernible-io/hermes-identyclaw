@@ -40,6 +40,7 @@ export {
   loginServerToPeer,
   getServerClient,
   getClientClient,
+  getHostSessionClient,
   getAuthServices,
   normalizeHttpHeaders,
   extractWebhookSignerKey,

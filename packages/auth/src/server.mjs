@@ -5,6 +5,8 @@
  *   GET  /health
  *   GET  /v1/sessions
  *   POST /v1/logout           { baseUrl? } → { ok, cleared, baseUrl, remote }
+ *   POST /v1/request          { method, path, body?, baseUrl? } → { ok, status, baseUrl, path, body }
+ *                               (host API call on the warm RoditClient session)
  *   GET  /v1/own_passport     → { ok, owner_id, token_id, issuer, webhook_url }
  *   POST /v1/validate_jwt     { token } → { valid, identity/token_id, … }
  *                               (aud/iss from RoditClient.getConfigOwnRodit)
@@ -34,7 +36,7 @@ import {
   applyLoginMode,
   createLoginTimestampChallenge,
 } from "./lib/rodit.mjs";
-import { listSessions, ensureSession, logout } from "./lib/session.mjs";
+import { listSessions, ensureSession, logout, apiRequest } from "./lib/session.mjs";
 import { ensureRoditCredentialEnv, defaultBaseUrl } from "./lib/paths.mjs";
 import {
   hashFile,
@@ -167,6 +169,25 @@ export function createAuthServer({
           baseUrl,
           force: !!body.force,
           credentialsPath: null,
+        });
+        return sendJson(res, 200, result);
+      }
+
+      if (method === "POST" && path === "/v1/request") {
+        const body = await readJsonBody(req);
+        const baseUrl = assertAllowedApiBaseUrl(body.baseUrl || defaultBaseUrl());
+        const apiPath = String(body.path || "");
+        if (!body.method || !apiPath.startsWith("/")) {
+          return sendJson(res, 400, {
+            ok: false,
+            error: "method and an absolute path (e.g. /api/me/identity) are required",
+          });
+        }
+        const result = await apiRequest({
+          method: String(body.method),
+          path: apiPath,
+          body: body.body ?? null,
+          baseUrl,
         });
         return sendJson(res, 200, result);
       }

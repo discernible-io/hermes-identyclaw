@@ -37,10 +37,8 @@ def identyclaw_logout(args: dict, **kwargs) -> str:
 
 
 def identyclaw_me(args: dict, **kwargs) -> str:
-    argv = ["me"]
-    if args.get("base"):
-        argv.extend(["--base", str(args["base"])])
-    return _dumps(node_bridge.run_idcp(argv))
+    base = str(args["base"]) if args.get("base") else None
+    return _dumps(node_bridge.host_request("GET", "/api/me/identity", base=base))
 
 
 def identyclaw_list_sessions(args: dict, **kwargs) -> str:
@@ -52,12 +50,14 @@ def identyclaw_request(args: dict, **kwargs) -> str:
     path = str(args.get("path") or "").strip()
     if not method or not path:
         return _dumps({"ok": False, "error": "method and path are required"})
-    argv = ["request", method, path]
-    if args.get("body"):
-        argv.extend(["--body", str(args["body"])])
-    if args.get("base"):
-        argv.extend(["--base", str(args["base"])])
-    return _dumps(node_bridge.run_idcp(argv))
+    return _dumps(
+        node_bridge.host_request(
+            method,
+            path,
+            body=str(args["body"]) if args.get("body") else None,
+            base=str(args["base"]) if args.get("base") else None,
+        )
+    )
 
 
 def identyclaw_create_hola(args: dict, **kwargs) -> str:

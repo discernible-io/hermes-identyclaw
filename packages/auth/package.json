@@ -1,6 +1,6 @@
 {
   "name": "@identyclaw/hermes-identyclaw-auth",
-  "version": "0.4.14",
+  "version": "0.4.15",
   "private": false,
   "type": "module",
   "description": "IdentyClaw Passport auth Hermes plugin — idcp CLI + localhost RODiT sidecar",
@@ -27,7 +27,7 @@
     "@rodit/hola-client": "0.1.5",
     "@rodit/hola-mfsk": "0.1.2",
     "@rodit/hola-qr": "0.1.2",
-    "@rodit/rodit-auth-be": "11.2.0",
+    "@rodit/rodit-auth-be": "11.3.1",
     "@rodit/sign-file": "0.2.0",
     "@rodit/verify-hola": "0.1.9",
     "@rodit/verify-signature": "0.3.1",

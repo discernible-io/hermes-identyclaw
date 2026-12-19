@@ -43,7 +43,7 @@ def _setup_argparse(subparser) -> None:
 
     subs.add_parser("list_sessions", help="List cached sessions (no JWTs)")
 
-    p_req = subs.add_parser("request", help="Authenticated API request via idcp")
+    p_req = subs.add_parser("request", help="Authenticated API request (sidecar session, idcp fallback)")
     p_req.add_argument("method")
     p_req.add_argument("path")
     p_req.add_argument("--body", default=None)
@@ -304,6 +304,26 @@ def _handle(args) -> None:
         print("Usage: hermes identyclaw sidecar <start|stop|status|ensure>", file=sys.stderr)
         sys.exit(2)
 
+    if cmd == "request":
+        sys.exit(
+            _print(
+                node_bridge.host_request(
+                    args.method,
+                    args.path,
+                    body=getattr(args, "body", None),
+                    base=getattr(args, "base", None),
+                )
+            )
+        )
+    if cmd == "me":
+        sys.exit(
+            _print(
+                node_bridge.host_request(
+                    "GET", "/api/me/identity", base=getattr(args, "base", None)
+                )
+            )
+        )
+
     argv: list[str] = [cmd]
     if cmd == "ensure_session":
         if getattr(args, "force", False):
@@ -313,15 +333,6 @@ def _handle(args) -> None:
         if getattr(args, "credentials", None):
             argv.extend(["--credentials", args.credentials])
     elif cmd == "logout":
-        if getattr(args, "base", None):
-            argv.extend(["--base", args.base])
-    elif cmd == "me":
-        if getattr(args, "base", None):
-            argv.extend(["--base", args.base])
-    elif cmd == "request":
-        argv.extend([args.method, args.path])
-        if getattr(args, "body", None):
-            argv.extend(["--body", args.body])
         if getattr(args, "base", None):
             argv.extend(["--base", args.base])
     elif cmd == "create_hola":

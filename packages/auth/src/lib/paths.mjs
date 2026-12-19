@@ -308,6 +308,27 @@ export function clearJwt(baseUrl = defaultBaseUrl()) {
   return { cleared, baseUrl, jwt_path: p };
 }
 
+/**
+ * RoditClient tokenStore over the jwt-<host>.txt / sessions.json layout.
+ * Renewals keep the stored tokenId / accountid; null clears the entry.
+ */
+export const hostTokenStore = {
+  get(baseUrl) {
+    return loadJwt(baseUrl);
+  },
+  set(baseUrl, token) {
+    if (!token) {
+      clearJwt(baseUrl);
+      return;
+    }
+    const { jwt_path, jwt_length, updated_at, ...keep } = loadSessionsMeta()[baseUrl] || {};
+    void jwt_path;
+    void jwt_length;
+    void updated_at;
+    saveJwt(token, baseUrl, keep);
+  },
+};
+
 export function loadSessionsMeta() {
   const p = sessionsMetaPath();
   if (!fs.existsSync(p)) return {};
