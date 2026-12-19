@@ -837,6 +837,36 @@ def host_request(
     return run_idcp(argv)
 
 
+def sidecar_route_or_idcp(
+    method: str,
+    route: str,
+    payload: Optional[dict[str, Any]],
+    argv: Sequence[str],
+    *,
+    timeout: Optional[float] = 120.0,
+) -> dict[str, Any]:
+    """Sidecar-first tool call: run the operation on the warm sidecar.
+
+    Falls back to a local idcp (cold RoditClient init per process) when the
+    sidecar is down or predates the route — the same policy as host_request,
+    applied to every tool operation with a sidecar route. GET routes pass
+    payload=None.
+    """
+    try:
+        healthy = sidecar_health()
+    except (OSError, ValueError):
+        healthy = False
+    if healthy:
+        try:
+            result = sidecar_request(method, route, body=payload, timeout=timeout)
+        except (OSError, ValueError):
+            result = None
+        stale_sidecar = isinstance(result, dict) and result.get("error") == "not found"
+        if isinstance(result, dict) and not stale_sidecar:
+            return result
+    return run_idcp(argv, timeout=timeout)
+
+
 def read_pid() -> Optional[int]:
     path = pidfile_path()
     if not path.is_file():

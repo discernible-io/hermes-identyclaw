@@ -10,7 +10,7 @@ description: >-
   on the warm auth sidecar (secrets under $HERMES_HOME/secrets/). The
   `hermes identyclaw` CLI is for humans/debug only (slow Python startup).
   Peer A2A/hooks need the auth sidecar on :9910 plus the A2A/webhook plugins.
-version: 1.8.0
+version: 1.9.0
 author: Discernible IO
 license: MIT
 compatibility: >-
@@ -53,28 +53,35 @@ Load this skill as `skill_view("identyclaw-auth:identyclaw")`.
 
 ## Agent-facing ops
 
-**API calls (reads and writes) go through the `identyclaw_request` tool — that
-is the one path.** It runs sidecar-first and falls back to `idcp` on its own;
-do not pick between them. For repeated reads of a slow endpoint (feeds,
-health, polls), pass `probe`: a cheap path whose response gates the call —
-when the probe response is unchanged since the last identical request, the
-cached result replays (`unchanged: true`) and the slow endpoint is not hit.
+**THE ONE RULE: every IdentyClaw operation is an `identyclaw_*` tool call.**
+No curl with JWTs from `secrets/identyclaw/jwt-*.txt`, no shelling `idcp`, no
+`hermes identyclaw` in scripts or loops. Every network-touching tool
+(`request`, `me`, `ensure_session`, `logout`, `list_sessions`,
+`hash_file`, `fetch_timestamp`, `sign_file`, `witness_hash`, `verify_file`)
+runs on the warm sidecar (~50–130ms) and falls back to a cold local idcp
+automatically when the sidecar is down — the tool picks the transport, you
+never do. HOLA mint/verify and QR/MFSK are local one-shots that run on the
+local idcp underneath (still tool-only). The `hermes identyclaw` CLI (~1s
+per call after the 2026-12-19 dispatch fix) is for humans at a terminal
+only.
+
+For repeated reads of a slow endpoint (feeds, health, polls), pass `probe`:
+a cheap path whose response gates the call — when the probe response is
+unchanged since the last identical request, the cached result replays
+(`unchanged: true`) and the slow endpoint is not hit.
 
 ```
 identyclaw_request(method="GET", path="/v1/feed?limit=20", probe="/v1/tip")
 identyclaw_request(method="GET", path="/v1/feed/health", probe="/v1/tip")
 identyclaw_request(method="GET", path="/v1/pieces/{id}")     # no probe needed
 identyclaw_request(method="POST", path="/v1/work", body='…') # writes: no probe
-identyclaw_request(method="GET", path="/v1/feed/health", probe="/v1/tip", timeout=20)
 ```
 
 Rules: probe on polls and heartbeat reads, not on writes; expect
-`unchanged: true` + cached body when nothing moved; never poll
-`/v1/feed/health` in a loop without a probe; keep feed `limit` small.
+`unchanged: true` + cached body when nothing moved. `verify_file` with
+`rpc`/`skip_tip_check` runs the deeper CLI verification (rare, one-shot).
 
-Other ops (prefer the matching `identyclaw_*` tool; the `hermes identyclaw`
-commands are the human/debug spelling of the same ops — one ~10s startup per
-call, so never use them in scripts or loops):
+The per-op CLI spellings below exist for humans and debugging only:
 
 | Op | Command | Returns |
 |----|---------|---------|

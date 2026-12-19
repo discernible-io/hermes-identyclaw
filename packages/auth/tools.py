@@ -22,18 +22,23 @@ def identyclaw_enroll(args: dict, **kwargs) -> str:
 
 def identyclaw_ensure_session(args: dict, **kwargs) -> str:
     argv = ["ensure_session"]
+    payload: dict[str, Any] = {}
     if args.get("force"):
         argv.append("--force")
+        payload["force"] = True
     if args.get("base"):
         argv.extend(["--base", str(args["base"])])
-    return _dumps(node_bridge.run_idcp(argv))
+        payload["baseUrl"] = str(args["base"])
+    return _dumps(node_bridge.sidecar_route_or_idcp("POST", "/v1/ensure_session", payload, argv))
 
 
 def identyclaw_logout(args: dict, **kwargs) -> str:
     argv = ["logout"]
+    payload: dict[str, Any] = {}
     if args.get("base"):
         argv.extend(["--base", str(args["base"])])
-    return _dumps(node_bridge.run_idcp(argv))
+        payload["baseUrl"] = str(args["base"])
+    return _dumps(node_bridge.sidecar_route_or_idcp("POST", "/v1/logout", payload, argv))
 
 
 def identyclaw_me(args: dict, **kwargs) -> str:
@@ -42,7 +47,9 @@ def identyclaw_me(args: dict, **kwargs) -> str:
 
 
 def identyclaw_list_sessions(args: dict, **kwargs) -> str:
-    return _dumps(node_bridge.run_idcp(["list_sessions"]))
+    return _dumps(
+        node_bridge.sidecar_route_or_idcp("GET", "/v1/sessions", None, ["list_sessions"])
+    )
 
 
 def identyclaw_request(args: dict, **kwargs) -> str:
@@ -160,18 +167,27 @@ def identyclaw_hash_file(args: dict, **kwargs) -> str:
     if not path:
         return _dumps({"ok": False, "error": "path is required"})
     argv = ["hash_file", "--path", path]
+    payload: dict[str, Any] = {"path": path}
     if args.get("mode"):
         argv.extend(["--mode", str(args["mode"])])
-    return _dumps(node_bridge.run_idcp(argv))
+        payload["mode"] = str(args["mode"])
+    return _dumps(
+        node_bridge.sidecar_route_or_idcp("POST", "/v1/hash_file", payload, argv)
+    )
 
 
 def identyclaw_fetch_timestamp(args: dict, **kwargs) -> str:
     argv = ["fetch_timestamp"]
+    payload: dict[str, Any] = {}
     if args.get("hash"):
         argv.extend(["--hash", str(args["hash"])])
+        payload["hash"] = str(args["hash"])
     if args.get("base"):
         argv.extend(["--base", str(args["base"])])
-    return _dumps(node_bridge.run_idcp(argv))
+        payload["baseUrl"] = str(args["base"])
+    return _dumps(
+        node_bridge.sidecar_route_or_idcp("POST", "/v1/fetch_timestamp", payload, argv)
+    )
 
 
 def identyclaw_sign_file(args: dict, **kwargs) -> str:
@@ -188,23 +204,34 @@ def identyclaw_sign_file(args: dict, **kwargs) -> str:
             }
         )
     argv = ["sign_file", "--addressee", addressee]
+    payload: dict[str, Any] = {"addressee": addressee}
     if path:
         argv.extend(["--path", str(path)])
+        payload["path"] = str(path)
     if digest:
         argv.extend(["--hash", str(digest)])
+        payload["hash"] = str(digest)
     if args.get("mode"):
         argv.extend(["--mode", str(args["mode"])])
+        payload["mode"] = str(args["mode"])
     if args.get("claim"):
         argv.extend(["--claim", str(args["claim"])])
+        payload["claimType"] = str(args["claim"])
     if args.get("claim_statement"):
         argv.extend(["--claim-statement", str(args["claim_statement"])])
+        payload["claimStatement"] = str(args["claim_statement"])
     if args.get("use_sign_hash"):
         argv.append("--use-sign-hash")
+        payload["useSignHash"] = True
     if args.get("base"):
         argv.extend(["--base", str(args["base"])])
+        payload["baseUrl"] = str(args["base"])
     if args.get("allow_legacy"):
         argv.append("--allow-legacy")
-    return _dumps(node_bridge.run_idcp(argv))
+        payload["allowLegacy"] = True
+    return _dumps(
+        node_bridge.sidecar_route_or_idcp("POST", "/v1/sign_file", payload, argv)
+    )
 
 
 def identyclaw_witness_hash(args: dict, **kwargs) -> str:
@@ -221,19 +248,28 @@ def identyclaw_witness_hash(args: dict, **kwargs) -> str:
             }
         )
     argv = ["witness_hash", "--addressee", addressee]
+    payload: dict[str, Any] = {"addressee": addressee}
     if path:
         argv.extend(["--path", str(path)])
+        payload["path"] = str(path)
     if digest:
         argv.extend(["--hash", str(digest)])
+        payload["hash"] = str(digest)
     if args.get("mode"):
         argv.extend(["--mode", str(args["mode"])])
+        payload["mode"] = str(args["mode"])
     if args.get("claim_statement"):
         argv.extend(["--claim-statement", str(args["claim_statement"])])
+        payload["claimStatement"] = str(args["claim_statement"])
     if args.get("base"):
         argv.extend(["--base", str(args["base"])])
+        payload["baseUrl"] = str(args["base"])
     if args.get("allow_legacy"):
         argv.append("--allow-legacy")
-    return _dumps(node_bridge.run_idcp(argv))
+        payload["allowLegacy"] = True
+    return _dumps(
+        node_bridge.sidecar_route_or_idcp("POST", "/v1/witness_hash", payload, argv)
+    )
 
 
 def identyclaw_verify_file(args: dict, **kwargs) -> str:
@@ -243,23 +279,36 @@ def identyclaw_verify_file(args: dict, **kwargs) -> str:
     if not args.get("path") and not args.get("hash"):
         return _dumps({"ok": False, "error": "provide path and/or hash"})
     argv = ["verify_file", "--sig", sig]
+    payload: dict[str, Any] = {"sig": sig}
     if args.get("path"):
         argv.extend(["--path", str(args["path"])])
+        payload["path"] = str(args["path"])
     if args.get("hash"):
         argv.extend(["--hash", str(args["hash"])])
+        payload["hash"] = str(args["hash"])
     if args.get("api_pubkey"):
         argv.extend(["--api-pubkey", str(args["api_pubkey"])])
+        payload["apiPublicKey"] = str(args["api_pubkey"])
     if args.get("expected"):
         argv.extend(["--expected", str(args["expected"])])
+        payload["expectedAddressee"] = str(args["expected"])
     if args.get("base"):
         argv.extend(["--base", str(args["base"])])
-    if args.get("rpc"):
-        argv.append("--rpc")
+        payload["baseUrl"] = str(args["base"])
     if args.get("skip_hmac_api"):
         argv.append("--skip-hmac-api")
-    if args.get("skip_tip_check"):
-        argv.append("--skip-tip-check")
-    return _dumps(node_bridge.run_idcp(argv))
+        payload["skipHmacApi"] = True
+    # --rpc (on-chain binding) and --skip-tip-check are idcp-only verifications
+    # with no sidecar route — go straight to the CLI spelling for them.
+    if args.get("rpc") or args.get("skip_tip_check"):
+        if args.get("rpc"):
+            argv.append("--rpc")
+        if args.get("skip_tip_check"):
+            argv.append("--skip-tip-check")
+        return _dumps(node_bridge.run_idcp(argv))
+    return _dumps(
+        node_bridge.sidecar_route_or_idcp("POST", "/v1/verify_file", payload, argv)
+    )
 
 
 def identyclaw_encode_qr(args: dict, **kwargs) -> str:

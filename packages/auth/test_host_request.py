@@ -113,6 +113,54 @@ class HostRequestTest(unittest.TestCase):
         sc.assert_not_called()
         idcp.assert_called_once_with(["request", "GET", "/v1/feed"])
 
+    def test_route_helper_uses_sidecar_when_healthy(self) -> None:
+        with mock.patch.object(node_bridge, "sidecar_health", return_value=True), mock.patch.object(
+            node_bridge, "sidecar_request", return_value=OK
+        ) as sc, mock.patch.object(node_bridge, "run_idcp") as idcp:
+            out = node_bridge.sidecar_route_or_idcp(
+                "POST", "/v1/sign_file", {"addressee": "x"}, ["sign_file", "--addressee", "x"]
+            )
+        self.assertEqual(out, OK)
+        sc.assert_called_once_with(
+            "POST", "/v1/sign_file", body={"addressee": "x"}, timeout=120.0
+        )
+        idcp.assert_not_called()
+
+    def test_route_helper_falls_back_when_sidecar_down(self) -> None:
+        with mock.patch.object(node_bridge, "sidecar_health", return_value=False), mock.patch.object(
+            node_bridge, "sidecar_request"
+        ) as sc, mock.patch.object(node_bridge, "run_idcp", return_value=OK) as idcp:
+            out = node_bridge.sidecar_route_or_idcp(
+                "GET", "/v1/sessions", None, ["list_sessions"]
+            )
+        self.assertEqual(out, OK)
+        sc.assert_not_called()
+        idcp.assert_called_once_with(["list_sessions"], timeout=120.0)
+
+    def test_route_helper_falls_back_on_stale_route(self) -> None:
+        stale = {"ok": False, "error": "not found", "path": "/v1/sign_file"}
+        with mock.patch.object(node_bridge, "sidecar_health", return_value=True), mock.patch.object(
+            node_bridge, "sidecar_request", return_value=stale
+        ) as sc, mock.patch.object(node_bridge, "run_idcp", return_value=OK) as idcp:
+            out = node_bridge.sidecar_route_or_idcp(
+                "POST", "/v1/sign_file", {"addressee": "x"}, ["sign_file", "--addressee", "x"]
+            )
+        self.assertEqual(out, OK)
+        sc.assert_called_once()
+        idcp.assert_called_once_with(["sign_file", "--addressee", "x"], timeout=120.0)
+
+    def test_verify_file_rpc_goes_straight_to_idcp(self) -> None:
+        with mock.patch.object(node_bridge, "sidecar_request") as sc, mock.patch.object(
+            node_bridge, "run_idcp", return_value=OK
+        ) as idcp:
+            tools.identyclaw_verify_file(
+                {"sig": "pkg", "hash": "aa", "rpc": True}
+            )
+        sc.assert_not_called()
+        argv = idcp.call_args[0][0]
+        self.assertIn("--rpc", argv)
+        self.assertIn("--sig", argv)
+
 
 if __name__ == "__main__":
     unittest.main()
