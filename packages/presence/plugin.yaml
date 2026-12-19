@@ -13,6 +13,8 @@ author: Discernible IO
 license: MIT
 homepage: https://github.com/discernible-io/hermes-identyclaw
 tags: [identity, passport, presence, livekit, anam, recall, zoom, teams, meet]
+provides_cli:
+  - presence
 provides_tools:
   - identyclaw_presence_status
   - identyclaw_presence_start
