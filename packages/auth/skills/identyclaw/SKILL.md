@@ -80,9 +80,9 @@ identyclaw_request(method="POST", path="/v1/work", body='…') # writes: no prob
 Rules: probe on polls and heartbeat reads, not on writes; expect
 `unchanged: true` + cached body when nothing moved. `verify_file` with
 `rpc`/`skip_tip_check` runs the deeper CLI verification (rare, one-shot).
-A transient fleet-wide `403 INVALID_TOKEN` that self-heals is NEAR-RPC rate
-limiting on the gate — never force a re-login or delete `jwt-*.txt` for it
-(re-login is only for 401s).
+**503 / `NEAR_RPC_UNAVAILABLE`** means wait and retry (chain RPC). **401**
+means the SDK re-logins. **403 `INVALID_TOKEN`** means the token/RODiT was
+rejected — never force a re-login or delete `jwt-*.txt` for 403 or 503.
 
 The per-op CLI spellings below exist for humans and debugging only:
 
