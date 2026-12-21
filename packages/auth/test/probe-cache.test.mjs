@@ -137,6 +137,36 @@ describe("resolveWithProbe", () => {
     assert.match(res.probe.error, /session expired/);
   });
 
+  it("does not cache a failed main response on a stable probe", async () => {
+    const calls = makeCalls();
+    const cache = new ProbeCache();
+    const key = probeCacheKey({ baseUrl: "https://g", method: "GET", path: "/feed", body: null });
+    const run = (main) =>
+      resolveWithProbe({
+        probe: normalizeProbe("/v1/tip"),
+        mainKey: key,
+        runProbe: async () => {
+          calls.probe++;
+          return { ok: true, status: 200, body: { sha: "same" } };
+        },
+        runMain: async () => {
+          calls.main++;
+          return main;
+        },
+        cache,
+      });
+
+    const failed = await run({ ok: false, status: 401, body: { error: "INVALIDATED_TOKEN" } });
+    assert.equal(failed.unchanged, false);
+    assert.equal(failed.status, 401);
+    assert.equal(calls.main, 1);
+
+    const retry = await run({ ok: true, status: 200, body: ["event"] });
+    assert.equal(retry.unchanged, false, "failed main must not replay as unchanged");
+    assert.equal(calls.main, 2);
+    assert.deepEqual(retry.body, ["event"]);
+  });
+
   it("treats a non-OK probe as changed", async () => {
     const calls = makeCalls();
     const res = await resolveWithProbe({

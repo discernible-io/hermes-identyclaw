@@ -153,7 +153,9 @@ export async function resolveWithProbe({
   }
 
   const result = await runMain();
-  if (fingerprint != null) {
+  // A stable probe must not replay a 401/403/503 as unchanged: true.
+  const mainOk = result && result.ok !== false && Number(result.status) < 400;
+  if (fingerprint != null && mainOk) {
     const clean = { ...result };
     delete clean.unchanged;
     delete clean.probe;
