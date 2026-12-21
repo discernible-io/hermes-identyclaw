@@ -119,7 +119,7 @@ export async function apiRequest({
   }
 
   const client = await getHostSessionClient();
-  // rodit-auth-be 12.1.0 owns 401 store-reread and re-login. Pass timeout
+  // rodit-auth-be owns 401 store-reread and re-login. Pass timeout
   // as a single AbortSignal; do not wrap a second plugin remint loop.
   const roptions = {
     baseUrl,
