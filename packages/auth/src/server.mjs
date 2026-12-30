@@ -28,6 +28,7 @@
  */
 import fs from "node:fs";
 import http from "node:http";
+import net from "node:net";
 import path from "node:path";
 import {
   getServerClient,
@@ -582,10 +583,46 @@ export function listenHttpServer(server, { host, port, retries = 5, delayMs = 20
   })();
 }
 
+async function unixSocketAccepting(socketPath) {
+  if (!socketPath || !fs.existsSync(socketPath)) return false;
+  try {
+    if (!fs.statSync(socketPath).isSocket()) return false;
+  } catch {
+    return false;
+  }
+  return await new Promise((resolve) => {
+    const sock = net.connect({ path: socketPath });
+    const done = (live) => {
+      sock.removeAllListeners();
+      sock.destroy();
+      resolve(live);
+    };
+    sock.setTimeout(400, () => done(false));
+    sock.once("connect", () => done(true));
+    sock.once("error", () => done(false));
+  });
+}
+
 export function listenUnixServer(server, { socketPath, retries = 5, delayMs = 200 } = {}) {
   const target = socketPath || sidecarSocketPath({ home: appDir(), port: DEFAULT_PORT });
-  const once = () =>
-    new Promise((resolve, reject) => {
+  const once = async () => {
+    fs.mkdirSync(path.dirname(target), { recursive: true, mode: 0o700 });
+    // Never steal a live socket. A second sidecar used to unlink the running
+    // listener, fail TCP bind, then exit — leaving callers on TCP, where
+    // pasta/slirp maps every peer to the proxy PID and the caller lock 403s.
+    if (await unixSocketAccepting(target)) {
+      const err = new Error(
+        `EADDRINUSE: ${target} is already accepting connections. Stop the running sidecar before starting another.`
+      );
+      err.code = "EADDRINUSE";
+      throw err;
+    }
+    try {
+      fs.unlinkSync(target);
+    } catch (err) {
+      if (err?.code !== "ENOENT") throw err;
+    }
+    await new Promise((resolve, reject) => {
       const onError = (err) => {
         server.off("listening", onListening);
         reject(err);
@@ -601,14 +638,10 @@ export function listenUnixServer(server, { socketPath, retries = 5, delayMs = 20
       };
       server.once("error", onError);
       server.once("listening", onListening);
-      fs.mkdirSync(path.dirname(target), { recursive: true, mode: 0o700 });
-      try {
-        fs.unlinkSync(target);
-      } catch (err) {
-        if (err?.code !== "ENOENT") throw err;
-      }
       server.listen(target);
     });
+    return { socketPath: target };
+  };
 
   const attempts = Math.max(1, Number(retries) || 1);
   const pause = Math.max(0, Number(delayMs) || 0);
@@ -640,8 +673,16 @@ export async function main(argv = process.argv.slice(2)) {
   const socketPath = sidecarSocketPath({ home: appDir(), port });
   const unixSvc = createAuthServer({ host, port, peerCheck: true });
   const tcpSvc = createAuthServer({ host, port, peerCheck: true });
-  const unixAddr = await unixSvc.listenUnix({ socketPath });
+  // Bind TCP first. A second instance must fail on the live port before it
+  // unlinks the running sidecar's Unix socket.
   const addr = await tcpSvc.listen();
+  let unixAddr;
+  try {
+    unixAddr = await unixSvc.listenUnix({ socketPath });
+  } catch (err) {
+    await tcpSvc.close();
+    throw err;
+  }
   console.error(
     JSON.stringify({
       ok: true,

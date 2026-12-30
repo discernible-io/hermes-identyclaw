@@ -8,7 +8,7 @@ description: >
   platforms/a2a (platform identyclaw_a2a, tools identyclaw_a2a_*, no
   tools.override). Authn-open conversation for validating Passport JWTs;
   authz-tiered via A2A_PEER_TIERS; stranger tasks/get|list are peer-scoped.
-  Monorepo: discernible-io/hermes-identyclaw (subdir packages/webhooks).
+  Monorepo: discernible-io/hermes-identyclaw-passport (subdir packages/webhooks).
 author: Discernible IO
 manifest_version: 2
 api_version: 1
@@ -56,8 +56,12 @@ optional_env:
     description: "Public HTTPS base URL (Agent Card / discovery). JWT aud comes from RoditClient."
     prompt: "Public A2A / webhook base URL"
     password: false
+  - name: IDENTYCLAW_A2A_PORT
+    description: "Inbound Passport A2A port. Set this when core platforms/a2a also uses A2A_PORT (default 9900)."
+    prompt: "Passport A2A port"
+    password: false
   - name: A2A_PORT
-    description: "Inbound Passport A2A server port (default 9900)."
+    description: "Inbound Passport A2A server port (default 9900) when IDENTYCLAW_A2A_PORT is unset."
     prompt: "A2A port"
     password: false
   - name: A2A_HOST

@@ -48,7 +48,11 @@ def validate_config(config) -> bool:
 
 def is_connected(config) -> bool:
     extra = getattr(config, "extra", {}) or {}
-    return bool(extra.get("enabled")) or bool(os.getenv("A2A_PORT"))
+    return (
+        bool(extra.get("enabled"))
+        or bool(os.getenv("IDENTYCLAW_A2A_PORT"))
+        or bool(os.getenv("A2A_PORT"))
+    )
 
 
 def interactive_setup() -> None:
@@ -88,12 +92,28 @@ def interactive_setup() -> None:
     )
 
 
+def _auth_plugin_ready(ctx) -> bool:
+    """True when identyclaw-auth is loaded, or the sidecar is already healthy.
+
+    Hermes 1.1.2 can run sibling ``register()`` bodies concurrently, so
+    ``ctx.has_plugin("identyclaw-auth")`` may briefly return False even when
+    the auth plugin is enabled. Sidecar health is the runtime dependency.
+    """
+    if hasattr(ctx, "has_plugin"):
+        try:
+            if ctx.has_plugin("identyclaw-auth"):
+                return True
+        except Exception:
+            pass
+    return _auth_sidecar_ok()
+
+
 def register(ctx) -> None:
-    if hasattr(ctx, "has_plugin") and not ctx.has_plugin("identyclaw-auth"):
+    if not _auth_plugin_ready(ctx):
         logger.warning(
             "IdentyClaw A2A: plugin identyclaw-auth is not enabled — "
             "install/enable it before peer A2A will work "
-            "(hermes plugins install discernible-io/hermes-identyclaw#packages/auth)"
+            "(hermes plugins install discernible-io/hermes-identyclaw-passport#packages/auth)"
         )
     try:
         from .outbound_tools import register_tools

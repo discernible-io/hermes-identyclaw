@@ -7,7 +7,7 @@
 # Usage:
 #   export HERMES_HOME="${HERMES_HOME:-$HOME/.hermes}"
 #   hermes plugins install identyclaw-auth --enable
-#   # or: discernible-io/hermes-identyclaw#packages/auth
+#   # or: discernible-io/hermes-identyclaw-passport#packages/auth
 #   bash "$HERMES_HOME/plugins/identyclaw-auth/scripts/install-stock-hermes.sh"
 #
 # Flags:
@@ -97,7 +97,7 @@ mkdir -p "$HERMES_HOME"/{bin,plugins,skills,secrets}
 log "Install identyclaw-auth (monorepo packages/auth)"
 install_auth() {
   hermes plugins install identyclaw-auth --enable "$@" 2>/dev/null \
-    || hermes plugins install discernible-io/hermes-identyclaw#packages/auth --enable "$@"
+    || hermes plugins install discernible-io/hermes-identyclaw-passport#packages/auth --enable "$@"
 }
 if [[ -d "$HERMES_HOME/plugins/identyclaw-auth" ]]; then
   install_auth --force 2>/dev/null || hermes plugins enable identyclaw-auth 2>/dev/null || true
@@ -227,7 +227,7 @@ fi
 log "Install IdentyClaw webhooks + Passport A2A (monorepo packages/webhooks)"
 install_webhooks() {
   hermes plugins install identyclaw-webhooks --enable "$@" 2>/dev/null \
-    || hermes plugins install discernible-io/hermes-identyclaw#packages/webhooks --enable "$@"
+    || hermes plugins install discernible-io/hermes-identyclaw-passport#packages/webhooks --enable "$@"
 }
 if [[ -d "$HERMES_HOME/plugins/identyclaw-webhooks" ]]; then
   install_webhooks --force

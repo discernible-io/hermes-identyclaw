@@ -93,7 +93,7 @@ NODE_BIN="$(command -v node)"
 cat >"$UNIT_DIR/$UNIT_NAME" <<EOF
 [Unit]
 Description=IdentyClaw Passport auth sidecar (localhost RODiT for Hermes A2A/webhooks)
-Documentation=https://github.com/discernible-io/hermes-identyclaw/tree/main/packages/auth
+Documentation=https://github.com/discernible-io/hermes-identyclaw-passport/tree/main/packages/auth
 After=network-online.target
 Wants=network-online.target
 
@@ -111,6 +111,11 @@ RestartSec=3
 WantedBy=default.target
 EOF
 
+# A manual `hermes identyclaw sidecar start` can already hold :9910. Starting
+# the unit on top of that crash-loops and used to unlink the live Unix socket.
+if command -v hermes >/dev/null 2>&1; then
+  hermes identyclaw sidecar stop >/dev/null 2>&1 || true
+fi
 systemctl --user daemon-reload
 systemctl --user enable --now "$UNIT_NAME"
 

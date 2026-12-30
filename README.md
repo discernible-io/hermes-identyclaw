@@ -1,4 +1,4 @@
-# hermes-identyclaw
+# hermes-identyclaw-passport
 
 Passport identity for [Hermes](https://github.com/NousResearch/hermes-agent): one monorepo, multiple catalog entries via `subdir`.
 
@@ -15,21 +15,22 @@ The RODiT controller key **is** the NEAR implicit-account key — one credential
 ## Install (Hermes catalog)
 
 ```bash
-hermes plugins install identyclaw-auth --enable
+# Bare catalog names are not in the default Hermes catalog.
+hermes plugins install discernible-io/hermes-identyclaw-passport#packages/auth --enable
 hermes identyclaw install-deps
 hermes identyclaw sidecar start   # IDENTYCLAW_SIDECAR_AUTOSTART defaults off
-hermes plugins install identyclaw-webhooks --enable
+hermes plugins install discernible-io/hermes-identyclaw-passport#packages/webhooks --enable
 # optional LiveKit/Anam face and/or Recall meeting join (not required for Passport):
-# hermes plugins install identyclaw-presence --enable
+# hermes plugins install discernible-io/hermes-identyclaw-passport#packages/presence --enable
 # Do NOT install a separate identyclaw-a2a plugin — A2A ships inside webhooks.
 ```
 
 From a clone (dev):
 
 ```bash
-hermes plugins install /path/to/hermes-identyclaw/packages/auth --enable
+hermes plugins install /path/to/hermes-identyclaw-passport/packages/auth --enable
 bash scripts/sync-common.sh && bash scripts/sync-a2a-into-webhooks.sh
-hermes plugins install /path/to/hermes-identyclaw/packages/webhooks --enable
+hermes plugins install /path/to/hermes-identyclaw-passport/packages/webhooks --enable
 ```
 
 ## Passport interface (product surface)

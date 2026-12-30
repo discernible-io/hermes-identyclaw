@@ -3,17 +3,17 @@
 Consolidated **peer platform** plugin: RODiT-signed `/hooks/*` **and** Passport
 A2A (`identyclaw_a2a` beside bundled `platforms/a2a`).
 
-Part of [`hermes-identyclaw`](https://github.com/discernible-io/hermes-identyclaw)
+Part of [`hermes-identyclaw-passport`](https://github.com/discernible-io/hermes-identyclaw-passport)
 (`packages/webhooks`). Catalog installs this subdir only — A2A sources are
 vendored from `packages/a2a` via `scripts/sync-a2a-into-webhooks.sh`.
 
 ## Install
 
 ```bash
-hermes plugins install identyclaw-auth --enable
+hermes plugins install discernible-io/hermes-identyclaw-passport#packages/auth --enable
 hermes identyclaw install-deps
 hermes identyclaw sidecar start
-hermes plugins install identyclaw-webhooks --enable
+hermes plugins install discernible-io/hermes-identyclaw-passport#packages/webhooks --enable
 # Do not also install the old standalone identyclaw-a2a catalog entry —
 # A2A registers from this plugin.
 ```
@@ -35,7 +35,7 @@ bash "$HERMES_HOME/plugins/identyclaw-auth/scripts/install-stock-hermes.sh" \
 | `extra.host` or `IDENTYCLAW_HOOKS_HOST` | `127.0.0.1` | Bind host (`extra` wins; use `0.0.0.0` behind nginx) |
 | `IDENTYCLAW_AUTH_PORT` | `9910` | Auth sidecar |
 | `IDENTYCLAW_AUTH_HOST` | `127.0.0.1` | Sidecar host (non-loopback needs `IDENTYCLAW_AUTH_HOST_ALLOW_NON_LOOPBACK=true`) |
-| `A2A_PORT` / `A2A_HOST` / `A2A_PUBLIC_URL` | `9900` / loopback / — | Passport A2A listener |
+| `IDENTYCLAW_A2A_PORT` / `A2A_PORT` / `A2A_HOST` / `A2A_PUBLIC_URL` | unset / `9900` / loopback / — | Passport A2A listener. Prefer `IDENTYCLAW_A2A_PORT` when core `platforms/a2a` also binds `A2A_PORT`. |
 | `A2A_PEER_TIERS` | stranger default | `tokenId:tier` authz map |
 
 Outbound webhook tool: `send_rodit_webhook` (`hook_path` must be `hooks/wake` or `hooks/agent`).

@@ -4,7 +4,7 @@ Passport helpers for Hermes: **`hermes identyclaw …`** (Node `idcp`), agent to
 bundled skill, and a **localhost RODiT auth sidecar** used by the A2A / signed-webhook
 peer plugins.
 
-Part of the [`hermes-identyclaw`](https://github.com/discernible-io/hermes-identyclaw) monorepo
+Part of the [`hermes-identyclaw-passport`](https://github.com/discernible-io/hermes-identyclaw-passport) monorepo
 (`packages/auth`). Node stays plugin-owned (`package.json` → `npm ci` into this directory).
 Python only orchestrates. Passport mint / NEAR / purchase portal are unchanged.
 
@@ -23,7 +23,7 @@ Peer packages (same monorepo):
 ## Install
 
 ```bash
-hermes plugins install identyclaw-auth   # catalog, or: discernible-io/hermes-identyclaw#packages/auth
+hermes plugins install discernible-io/hermes-identyclaw-passport#packages/auth --enable
 hermes identyclaw install-deps          # npm ci + NEAR account if missing
 # Mint Passport at https://purchase.identyclaw.com — paste ONLY the printed account_id
 hermes identyclaw me

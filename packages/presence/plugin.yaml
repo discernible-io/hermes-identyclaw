@@ -8,13 +8,11 @@ description: >
   meeting join (Zoom / Teams / Google Meet). Thin HTTP client to the worker
   control plane (IDENTYCLAW_PRESENCE_CONTROL_URL). Face ≠ proof — QR/MFSK
   codecs stay in identyclaw-auth. Never stores ANAM_*, LiveKit, or RECALL_*
-  secrets. Monorepo: discernible-io/hermes-identyclaw (subdir packages/presence).
+  secrets. Monorepo: discernible-io/hermes-identyclaw-passport (subdir packages/presence).
 author: Discernible IO
 license: MIT
-homepage: https://github.com/discernible-io/hermes-identyclaw
+homepage: https://github.com/discernible-io/hermes-identyclaw-passport
 tags: [identity, passport, presence, livekit, anam, recall, zoom, teams, meet]
-provides_cli:
-  - presence
 provides_tools:
   - identyclaw_presence_status
   - identyclaw_presence_start

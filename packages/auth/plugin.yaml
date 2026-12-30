@@ -11,12 +11,10 @@ description: >
   plugin-owned sidecar; Python only orchestrates.
 author: Discernible IO
 license: Apache-2.0
-homepage: https://github.com/discernible-io/hermes-identyclaw
+homepage: https://github.com/discernible-io/hermes-identyclaw-passport
 tags: [identity, passport, near, rodit, hola, auth, sidecar]
 provides_hooks:
   - on_session_start
-provides_cli:
-  - identyclaw
 provides_tools:
   - identyclaw_enroll
   - identyclaw_ensure_session

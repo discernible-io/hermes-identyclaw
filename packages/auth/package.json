@@ -43,7 +43,7 @@
   "author": "Discernible IO",
   "repository": {
     "type": "git",
-    "url": "https://github.com/discernible-io/hermes-identyclaw.git",
+    "url": "https://github.com/discernible-io/hermes-identyclaw-passport.git",
     "directory": "packages/auth"
   }
 }

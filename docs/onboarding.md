@@ -57,8 +57,8 @@ public internet.
 `hermes-identyclaw-a2a` is folded into `identyclaw-webhooks`.**
 
 ```bash
-hermes plugins install discernible-io/hermes-identyclaw#packages/auth --enable     # >= 0.4.9
-hermes plugins install discernible-io/hermes-identyclaw#packages/webhooks --enable # /hooks/* + Passport A2A (vendored)
+hermes plugins install discernible-io/hermes-identyclaw-passport#packages/auth --enable     # >= 0.4.9
+hermes plugins install discernible-io/hermes-identyclaw-passport#packages/webhooks --enable # /hooks/* + Passport A2A (vendored)
 hermes identyclaw sidecar start                     # 127.0.0.1:9910
 curl -fsS http://127.0.0.1:9910/health
 ```

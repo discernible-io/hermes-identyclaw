@@ -5,7 +5,7 @@ Optional **agent presence** for Hermes: **LiveKit / Anam** agent-face **and**
 worker control plane — **Face ≠ proof**. QR / MFSK codecs stay in
 [`identyclaw-auth`](../auth).
 
-Part of [`hermes-identyclaw`](https://github.com/discernible-io/hermes-identyclaw)
+Part of [`hermes-identyclaw-passport`](https://github.com/discernible-io/hermes-identyclaw-passport)
 (`packages/presence`).
 
 **Core Passport does not require this package.** Install only when you want
@@ -13,7 +13,7 @@ agent-face or meeting join alongside auth.
 
 | Surface | Value |
 |---------|-------|
-| Monorepo | `discernible-io/hermes-identyclaw` |
+| Monorepo | `discernible-io/hermes-identyclaw-passport` |
 | Subdir | `packages/presence` |
 | Plugin id | `identyclaw-presence` |
 | Version | `0.1.3` |
@@ -29,7 +29,7 @@ hermes plugins install identyclaw-presence --enable
 From a clone:
 
 ```bash
-hermes plugins install /path/to/hermes-identyclaw/packages/presence --enable
+hermes plugins install /path/to/hermes-identyclaw-passport/packages/presence --enable
 ```
 
 ## Env
