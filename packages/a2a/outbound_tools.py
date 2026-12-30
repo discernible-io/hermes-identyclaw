@@ -147,7 +147,7 @@ def select_rpc_url(base_url: str, card: Optional[dict]) -> str:
 
 
 def _auth_header_passport(peer: dict) -> dict:
-    """Static bearer from config, else login_server to the configured peer URL.
+    """Static bearer from config, else self-issued login_server to the configured peer URL.
 
     Mint failures raise :class:`PassportMintError` instead of returning an empty
     Authorization header (which used to surface as a misleading peer 401/-32050).
@@ -164,7 +164,7 @@ def _auth_header_passport(peer: dict) -> dict:
         return {"Authorization": f"Bearer {cached[0]}"}
     from . import sidecar_client
 
-    # Peer login endpoint is the peer's own /api/login (gateway base).
+    # Sidecar mints timestamp + nonce locally and POSTs the peer /api/login.
     result = sidecar_client.login_server(api_endpoint=base)
     token = result.get("jwt_token")
     if not token:

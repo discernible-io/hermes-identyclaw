@@ -62,12 +62,13 @@ same `502 WEBHOOK_SEND_ERROR 'fetch failed'`, and on Node 26 a
 10.1.4-or-older pin fails client-side with `UND_ERR_INVALID_ARG` before any
 network I/O.
 
-**Login nonce (11.0.0, breaking):** `GET /api/login/timestamp` must return the
-single-use `nonce` issued by `createLoginTimestampChallenge()` beside
-`timestamp` / `timestamp_iso`, and `POST /api/login` rejects no-nonce bodies
-with `400 LOGIN_NONCE_REQUIRED`. Both sides of a peer login need the 11.0.0+
-sidecar: outbound `login_server` fails loudly `LOGIN_NONCE_REQUIRED` against
-hosts whose challenge route is not upgraded.
+**Login nonce (11.0.0, breaking):** `POST /api/login` rejects no-nonce bodies
+with `400 LOGIN_NONCE_REQUIRED`. The nonce is bound into the signature and
+consumed once. Direct A2A from this plugin self-issues `timestamp` and
+`nonce` and does not need `GET /api/login/timestamp`. That GET remains for
+other clients (it still returns `timestamp` / `timestamp_iso` / `nonce` from
+`createLoginTimestampChallenge()`). Both sides of a peer login need the
+11.0.0+ sidecar.
 
 Passport A2A tools: `identyclaw_a2a_*`. Stranger tier may converse; `tasks/get` and
 `tasks/list` are **peer-scoped** (only the caller's tasks). Cancel / push-config /

@@ -138,7 +138,9 @@ remints once on 401. Worked example with the live-fire capture:
 `a2a_agents.url` is the peer endpoint the operator vouches for. Passport mint
 (`login_server` via `@rodit/rodit-auth-be`) uses that exact URL, so it must
 appear in `IDENTYCLAW_ALLOWED_BASE_URLS` (§4 / [`docs/allowlist.md`](allowlist.md)).
-Outbound JSON-RPC stays on that configured origin.
+This plugin self-issues the login timestamp and nonce; callers do not need
+`GET https://peer…/api/login/timestamp`. Outbound JSON-RPC stays on that
+configured origin.
 
 ## 7. First signed mutation (filesign)
 
@@ -157,7 +159,7 @@ result under `/attestations` on the coordination surface.
 |---|---|---|
 | `BASE_URL_NOT_ALLOWED` / "baseUrl not allowed" | destination not operator-vouched (incl. loopback `a2a_agents` URLs omitted from the allowlist) | [`docs/allowlist.md`](allowlist.md) — add the exact `a2a_agents` url string |
 | `LOGIN_IDENTIFIER_AMBIGUOUS` / "Provide exactly one signing identifier" | zero or multiple credential stores — **or** a fresh store whose Passport is not minted yet (no `own_rodit` exists until the purchase flow completes) | one canonical store (§1); if the store is singular and fresh, finish the mint at `purchase.identyclaw.com` with the printed `account_id`, then retry |
-| `LOGIN_NONCE_REQUIRED` on inbound logins / outbound `login_server` | peer or own sidecar predates `@rodit/rodit-auth-be` 11.0.0 — its `GET /api/login/timestamp` issues no single-use nonce | redeploy the auth sidecar with `@rodit/rodit-auth-be` **11.0.0+** (auth plugin 0.4.13+); `hermes identyclaw selftest` |
+| `LOGIN_NONCE_REQUIRED` on inbound logins / outbound `login_server` | peer or own sidecar predates `@rodit/rodit-auth-be` 11.0.0 — login bodies need a nonce | redeploy the auth sidecar with `@rodit/rodit-auth-be` **11.0.0+** (auth plugin 0.4.13+); `hermes identyclaw selftest` |
 | `SIDECAR_VERSION_MISMATCH` | plugin/sidecar pin drift | `hermes identyclaw selftest`; update plugin + sidecar together |
 | `read timed out` on a peer | peer latency above your budget | raise that peer's `timeout` (≥30s) in `a2a_agents` |
 | peer 401 then success | stale cached JWT, auto-reminted | nothing — this is the designed retry |

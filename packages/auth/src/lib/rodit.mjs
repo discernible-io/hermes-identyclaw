@@ -4,6 +4,10 @@
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import { ensureRoditCredentialEnv, hostTokenStore } from "./paths.mjs";
+import {
+  selfIssuedLoginOptions,
+  shouldFallbackToPeerLoginChallenge,
+} from "./login-challenge.mjs";
 
 const require = createRequire(import.meta.url);
 
@@ -73,12 +77,28 @@ export function loadValidateJwt() {
 
 /**
  * Login challenge with mandatory nonce (rodit-auth-be 11.0.0+).
- * Returns { timestamp, timestamp_iso, nonce }; the nonce is single-use and
- * POST /api/login rejects bodies without one (400 LOGIN_NONCE_REQUIRED).
+ * Returns { timestamp, timestamp_iso, nonce }. Generation is local
+ * (clock + CSPRNG); inbound POST /api/login accepts a caller-issued pair
+ * as long as the timestamp is fresh and the nonce is unused.
  */
 export async function createLoginTimestampChallenge() {
   const { createLoginTimestampChallenge: create } = loadRoditAuthBe();
   return create();
+}
+
+/**
+ * Plugin-originated login: mint timestamp + nonce locally and POST /api/login.
+ * Skip GET /api/login/timestamp. If the peer rejects the clock, retry once
+ * with the peer challenge so NTP skew does not break federation.
+ */
+export async function loginWithSelfIssuedChallenge(loginFn, apiEndpoint) {
+  const challenge = await createLoginTimestampChallenge();
+  const opts = selfIssuedLoginOptions(apiEndpoint, challenge);
+  let result = await loginFn(opts);
+  if (shouldFallbackToPeerLoginChallenge(result)) {
+    result = await loginFn({ apiEndpoint });
+  }
+  return result;
 }
 
 /**
@@ -273,6 +293,7 @@ export async function validateInboundJwt(token, { audience, issuer, logLevel } =
  * P2P outbound login — OpenClaw `rodit-peer-login.ts` Phase 9A pattern:
  * call exported `login_server(config, opts)` with subjectuniqueidentifier_url
  * overridden to the peer gateway base so federated issuer checks align.
+ * Direct A2A mints timestamp + nonce locally; the peer GET is fallback only.
  */
 export async function loginServerToPeer({ apiEndpoint, credentialsPath = null } = {}) {
   ensureRoditCredentialEnv(credentialsPath);
@@ -292,9 +313,10 @@ export async function loginServerToPeer({ apiEndpoint, credentialsPath = null } 
       },
     },
   };
-  const result = await login_server(config, {
-    apiEndpoint: base,
-  });
+  const result = await loginWithSelfIssuedChallenge(
+    (opts) => login_server(config, opts),
+    base
+  );
   if (!result?.jwt_token || result.error) {
     throw new Error(result?.error || "login_server returned no jwt_token");
   }

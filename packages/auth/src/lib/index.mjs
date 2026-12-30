@@ -41,6 +41,7 @@ export {
   extractLoginPeerRoditIdFromSub,
   validateInboundJwt,
   loginServerToPeer,
+  loginWithSelfIssuedChallenge,
   getServerClient,
   getClientClient,
   getHostSessionClient,

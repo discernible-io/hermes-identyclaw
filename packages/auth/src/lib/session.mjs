@@ -14,7 +14,7 @@ import {
   loadSessionsMeta,
   ensureSecretsLayout,
 } from "./paths.mjs";
-import { getHostSessionClient } from "./rodit.mjs";
+import { getHostSessionClient, loginWithSelfIssuedChallenge } from "./rodit.mjs";
 import { assertAllowedApiBaseUrl } from "./local-auth.mjs";
 
 /**
@@ -48,7 +48,12 @@ export async function ensureSession({
   const creds = loadNearCredentials(null);
   const client = await getHostSessionClient();
   // Federated targets are MITM-checked by the SDK (rodit_subjectuniqueidentifier_url).
-  const login = await client.login_server({ apiEndpoint: baseUrl });
+  // Plugin login self-issues timestamp + nonce; GET /api/login/timestamp is
+  // only the clock-skew fallback inside loginWithSelfIssuedChallenge.
+  const login = await loginWithSelfIssuedChallenge(
+    (opts) => client.login_server(opts),
+    baseUrl
+  );
   if (!login?.jwt_token) {
     throw new Error("login_server returned no jwt_token");
   }

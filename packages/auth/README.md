@@ -200,9 +200,11 @@ Agent signs **locally** via npm `@rodit/sign-file` after an API watermark:
   `apiHashChallenge`
 
 `fetch_timestamp` returns watermark material only (no agent signature).
-Verification uses `@rodit/verify-signature`. Host login uses
-`@rodit/rodit-auth-be` `login_server` (see `session.mjs` for Hermes JWT disk
-cache only). Addressee is agent-chosen and embedded in the envelope. Profile:
+Verification uses `@rodit/verify-signature`. Host / peer login uses
+`@rodit/rodit-auth-be` `login_server` with a locally minted timestamp and
+nonce (`loginWithSelfIssuedChallenge`); GET `/api/login/timestamp` is only
+the clock-skew fallback. See `session.mjs` for the Hermes JWT disk cache.
+Addressee is agent-chosen and embedded in the envelope. Profile:
 `identyclaw.filesign.v1` (not X.509 / AdES).
 
 ```bash
@@ -237,7 +239,7 @@ NEAR_CREDENTIALS_FILE_PATH=/path/to/near.json node bin/sidecar.mjs --port 9910
 | POST | `/v1/validate_jwt` | Passport JWT → `token_id` |
 | POST | `/v1/login_server` | outbound peer login |
 | POST | `/v1/authenticate_webhook` | Ed25519 webhook verify |
-| GET/POST | `/api/login/timestamp`, `/api/login` | peer inbound login (challenge carries a single-use `nonce` — mandatory since rodit-auth-be 11.0.0) |
+| GET/POST | `/api/login/timestamp`, `/api/login` | peer inbound login. Nonce is mandatory (rodit-auth-be 11.0.0). Plugin outbound login self-issues timestamp + nonce; GET is compat + clock-skew fallback |
 | POST | `/v1/hash_file` | `{ path, mode? }` → SHA-256 |
 | POST | `/v1/fetch_timestamp` | `{ hash? }` → holanonce16ts or sign-hash watermark |
 | POST | `/v1/sign_file` | path/hash + addressee (+ claim / useSignHash) → package |

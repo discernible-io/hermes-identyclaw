@@ -17,8 +17,8 @@
  *   POST /v1/login_server     { apiEndpoint? } → { ok, jwt_token, jwt_length, token_id }
  *   POST /v1/authenticate_webhook
  *        { payload, signature, timestamp, publicKey } → { isValid, … }
- *   GET  /api/login/timestamp → { timestamp, timestamp_iso, nonce }
- *   POST /api/login          (peer inbound login via RoditClient.login_client)
+ *   GET  /api/login/timestamp → { timestamp, timestamp_iso, nonce }  (compat challenge)
+ *   POST /api/login          (peer inbound login; nonce may be caller-issued)
  *   POST /v1/hash_file       { path, mode? }
  *   POST /v1/fetch_timestamp { hash?, baseUrl? }  → holanonce16ts or sign-hash watermark
  *   POST /v1/sign_file       { path?, hash?, mode?, addressee, claim?, claimStatement?,
@@ -331,26 +331,25 @@ export function createAuthServer({
       }
 
       if (method === "GET" && path === "/api/login/timestamp") {
-        // rodit-auth-be 11.0.0+: the challenge must carry a single-use
-        // nonce issued by createLoginTimestampChallenge — POST /api/login
-        // rejects no-nonce bodies (400 LOGIN_NONCE_REQUIRED).
+        // Compat challenge for clients that still fetch. Direct A2A from
+        // this plugin self-issues timestamp + nonce and POSTs /api/login.
+        // rodit-auth-be 11.0.0+: POST rejects no-nonce bodies.
         const challenge = await createLoginTimestampChallenge();
         return sendJson(res, 200, challenge);
       }
 
       if (method === "POST" && path === "/api/login") {
         const body = await readJsonBody(req);
-        // rodit-auth-be 11.0.0 makes the login nonce compulsory: bodies
-        // without the challenge-issued nonce are rejected 400
-        // LOGIN_NONCE_REQUIRED. Gate early so a stale challenge fails
-        // deterministically even before RoditClient init; the SDK still
-        // performs the authoritative single-use consumption.
+        // Nonce is compulsory and single-use. The host does not require
+        // that GET /api/login/timestamp issued it — a caller-minted nonce
+        // is enough. Gate early so a missing nonce fails before RoditClient
+        // init; the SDK still performs the authoritative consumption.
         if (!body || typeof body.nonce !== "string" || !body.nonce.trim()) {
           return sendJson(res, 400, {
             ok: false,
             error: "LOGIN_NONCE_REQUIRED",
             message:
-              "body must include the nonce issued by GET /api/login/timestamp",
+              "body must include a login nonce (caller-issued or from GET /api/login/timestamp)",
           });
         }
         const client = await getServerClient();

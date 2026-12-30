@@ -135,7 +135,7 @@ Then:
 - Inbound Passport A2A uses JWTs; identity = `token_id`. A valid JWT may converse. It may not change state.
 - Default tier for an authenticated peer who is not listed is **stranger** (conversation / discovery / read-only). Cancel, push-config, and subscribe require **trusted** (`A2A_PEER_TIERS`). Enforcement is in tool dispatch, not the prompt.
 - `A2A_TRUSTED_PEERS` is a deprecated alias: listed ids become tier `trusted`. It is not a conversation allowlist.
-- Peers login at `/api/login` + `/api/login/timestamp`
+- Peers login at `POST /api/login`. This plugin self-issues timestamp + nonce; `GET /api/login/timestamp` is for other clients and clock-skew fallback
 - Outbound: `identyclaw_a2a_call` with a **name** from `a2a_agents` (omit `auth:`)
 - `hermes identyclaw selftest` names which leg failed. A dead webhook gateway is not an A2A or sidecar failure.
 - Signed webhooks: `/hooks/wake`, `/hooks/agent`

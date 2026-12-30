@@ -202,7 +202,7 @@ curl -fsS http://127.0.0.1:9901/api/login/timestamp
 
 `selftest` reports sidecar, API, webhook, and HOLA results separately. HOLA mint succeeds after the Passport from step 3 exists. `WEBHOOK_GATEWAY_DOWN` means the hooks listener on `9911` is down. The auth sidecar is the process on `9910`. **`selftest` does not prove Passport A2A.**
 
-The Passport Agent Card must include `extensions.identyclaw.auth` = `passport-jwt`, issuer `https://api.identyclaw.com`, audience = this NEAR `account_id`, and `login.timestamp` / `login.login`. After the sidecar restart, `hermes identyclaw me` should show the Passport `tokenId`. `GET /api/login/timestamp` must return `timestamp`, `timestamp_iso`, and a single-use `nonce`. An unauthenticated JSON-RPC POST to the Passport port must return `401`. Probe the public URL from **another host**; same-host checks of `A2A_PUBLIC_URL` can fail or succeed for NAT hairpin reasons that do not match the internet path.
+The Passport Agent Card must include `extensions.identyclaw.auth` = `passport-jwt`, issuer `https://api.identyclaw.com`, audience = this NEAR `account_id`, `login.timestamp` / `login.login`, and `login.self_issued` = true. After the sidecar restart, `hermes identyclaw me` should show the Passport `tokenId`. Direct A2A from this plugin mints its own timestamp and nonce and POSTs `/api/login`. `GET /api/login/timestamp` remains for other clients and must still return `timestamp`, `timestamp_iso`, and a `nonce`. An unauthenticated JSON-RPC POST to the Passport port must return `401`. Probe the public URL from **another host**; same-host checks of `A2A_PUBLIC_URL` can fail or succeed for NAT hairpin reasons that do not match the internet path.
 
 Gateway log line to confirm after restart:
 
@@ -255,7 +255,7 @@ Longer fleet notes: [`docs/onboarding.md`](docs/onboarding.md).
 
 ### A2A policy (authentication ≠ authorization)
 
-A valid RODiT Passport JWT at ingress proves who the peer is (timestamp challenge-response, no shared secret). That is enough to authenticate. It is not a grant to start agent turns or change state.
+A valid RODiT Passport JWT at ingress proves who the peer is (signed timestamp + nonce, no shared secret). That is enough to authenticate. It is not a grant to start agent turns or change state.
 
 - **Authentication:** any Passport JWT the sidecar accepts. There is no approved-peer bearer list at the door.
 - **Authorization:** enforced in JSON-RPC dispatch (`allows_method`), not in the prompt. `A2A_PEER_TIERS` is `tokenId:stranger|acquaintance|trusted`. An authenticated peer who is not listed is **stranger**: discovery and peer-scoped reads only — **no agent turns by default** (a Passport verifies identity, not the owner's permission to run tools). Turns are owner opt-in: `A2A_PEER_TIERS=<id>:trusted` (legacy `A2A_TRUSTED_PEERS` maps listed ids to the trusted tier). `A2A_ALLOW_ALL_USERS=true` treats every authenticated Passport holder as trusted. `A2A_ALLOWED_USERS`, when set, is honoured as an additional allowlist. Cancel, push-config, and subscribe require **trusted**.
@@ -297,9 +297,9 @@ Each package has its own `plugin.yaml` version. Catalog pins the monorepo **git 
 
 | Package | Version |
 |---------|---------|
-| auth | 0.4.27 |
-| webhooks (+ A2A) | 0.3.9 |
-| a2a (source) | 0.3.10 |
+| auth | 0.4.28 |
+| webhooks (+ A2A) | 0.3.10 |
+| a2a (source) | 0.3.11 |
 | presence | 0.1.6 |
 
 ## Backlog

@@ -292,6 +292,32 @@ describe("auth sidecar HTTP surface", () => {
     }
   });
 
+  it("accepts a caller-issued login nonce past the LOGIN_NONCE_REQUIRED gate", async () => {
+    const svc = createAuthServer({ host: "127.0.0.1", port: 0, token: "test-token" });
+    await new Promise((resolve, reject) => {
+      svc.server.listen(0, "127.0.0.1", () => resolve());
+      svc.server.once("error", reject);
+    });
+    const { port } = svc.server.address();
+    try {
+      const res = await fetch(`http://127.0.0.1:${port}/api/login`, {
+        method: "POST",
+        headers: authHeaders("test-token"),
+        body: JSON.stringify({
+          accountid: "a".repeat(64),
+          timestamp: Math.floor(Date.now() / 1000),
+          nonce: "clientIssuedNonce01",
+          base64url_signature: "x",
+        }),
+      });
+      const body = await res.json();
+      assert.notEqual(body.error, "LOGIN_NONCE_REQUIRED");
+      assert.notEqual(res.status, 400);
+    } finally {
+      await new Promise((resolve) => svc.server.close(resolve));
+    }
+  });
+
   it("returns 503 from /v1/own_passport without credentials", async () => {
     const prevCred = process.env.NEAR_CREDENTIALS_FILE_PATH;
     const prevSrc = process.env.RODIT_NEAR_CREDENTIALS_SOURCE;

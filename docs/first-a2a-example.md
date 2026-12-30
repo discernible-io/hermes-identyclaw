@@ -24,7 +24,9 @@ a2a_agents:
 Outbound calls are **name-based**: `identyclaw_a2a_call` with a name from
 `a2a_agents`. Never inline `auth:` — that skips RODiT login. Your
 destination must be allowlisted (see `allowlist.md`) — the mint fails with
-`BASE_URL_NOT_ALLOWED` otherwise, before any traffic.
+`BASE_URL_NOT_ALLOWED` otherwise, before any traffic. The plugin mints its
+own login timestamp and nonce; you do not fetch the peer
+`/api/login/timestamp` for a direct A2A call.
 
 ### 2. Mint the federated session (or let the tool do it)
 

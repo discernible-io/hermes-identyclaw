@@ -323,6 +323,7 @@ class IdentyClawA2AAdapter(A2AAdapter):
             ident["login"] = {
                 "timestamp": "/api/login/timestamp",
                 "login": "/api/login",
+                "self_issued": True,
             }
         card["securitySchemes"] = {"bearer": {"type": "http", "scheme": "bearer"}}
         card["security"] = [{"bearer": []}]

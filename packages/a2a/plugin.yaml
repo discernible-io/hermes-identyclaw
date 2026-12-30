@@ -1,7 +1,7 @@
 name: identyclaw-a2a
 label: IdentyClaw A2A
 kind: platform
-version: 0.3.10
+version: 0.3.11
 description: >
   DEV/SOURCE package — catalog ships Passport A2A inside identyclaw-webhooks
   (packages/webhooks/a2a). Prefer installing identyclaw-webhooks only.
@@ -18,7 +18,7 @@ provides_tools:
   - identyclaw_a2a_orchestrate
 requires_plugins:
   - id: identyclaw-auth
-    version_range: ">=0.4.0"
+    version_range: ">=0.4.28"
 requires_env: []
 optional_env:
   - name: IDENTYCLAW_AUTH_PORT

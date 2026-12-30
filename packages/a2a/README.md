@@ -36,7 +36,7 @@ a2a_agents:
 
 Tier checks run in JSON-RPC dispatch (`allows_method`). A stranger JWT cannot reach cancel, push-config, or subscribe even if the agent prompt is ignored.
 
-**Configured peer URL:** `a2a_agents.url` is the operator-vouched A2A endpoint. Passport mint (`login_server` through the auth sidecar / `@rodit/rodit-auth-be`) uses that URL, and it must be listed in `IDENTYCLAW_ALLOWED_BASE_URLS` (see [`docs/allowlist.md`](../../docs/allowlist.md)). Outbound `identyclaw_a2a_call` fetches the Agent Card from that URL and posts JSON-RPC on the same origin. A same-origin card path is kept. A card that advertises a different origin does not move the call or the mint.
+**Configured peer URL:** `a2a_agents.url` is the operator-vouched A2A endpoint. Passport mint (`login_server` through the auth sidecar / `@rodit/rodit-auth-be`) uses that URL, and it must be listed in `IDENTYCLAW_ALLOWED_BASE_URLS` (see [`docs/allowlist.md`](../../docs/allowlist.md)). Direct A2A from this plugin self-issues the login `timestamp` and `nonce` and POSTs `/api/login` on that origin. `GET /api/login/timestamp` stays on the peer for other clients, and as a clock-skew fallback. Outbound `identyclaw_a2a_call` fetches the Agent Card from that URL and posts JSON-RPC on the same origin. A same-origin card path is kept. A card that advertises a different origin does not move the call or the mint.
 
 ## Requires
 
