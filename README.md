@@ -165,7 +165,9 @@ A2A_PUBLIC_URL=https://your.public.host
 
 Keep hooks and A2A on loopback. Put a TLS reverse proxy in front when peers must reach them from the internet. Bundled Hermes `platforms/a2a` also binds `A2A_PORT` and does **not** speak Passport JWT. Point the public Agent Card, `/api/login/*`, and JSON-RPC at `IDENTYCLAW_A2A_PORT`, and point `/hooks/*` at `IDENTYCLAW_HOOKS_PORT`. Proxying the public URL to core `9900` publishes a card with no `extensions.identyclaw.auth=passport-jwt`.
 
-The TLS terminator must be able to read the certificate **and** the private key. A root-only `privkey.pem` with no listener on the public port shows up as connection refused, not as an A2A auth error.
+The TLS terminator must run as the Hermes account and must be able to read the certificate **and** the private key. Let’s Encrypt issuance is a root operation. Serving HTTPS on a high port such as `8443` is not. Leave `privkey.pem` owned by the Hermes user, mode `600`. A root-only or container-nginx-only key, or no listener on the public port, shows up as connection refused, not as an A2A auth error.
+
+On a fleet host, keep machine values in the sibling `infra-app` profile (`INFRA_APP_DOMAINS` for the Hermes home, the public port, and `INFRA_APP_CERT_HOST_OWNED` so cert install does not remap the PEMs to container nginx). Copy renewed certificates with the infra cert-install script, then keep the terminator in a systemd user unit so it survives logout (`loginctl enable-linger`). After a renew, restart that unit so it loads the new chain. Probe `A2A_PUBLIC_URL` from another host.
 
 ### 7. Restart the gateway and verify
 
@@ -194,6 +196,8 @@ hermes identyclaw selftest
 # Passport A2A — use IDENTYCLAW_A2A_PORT when it is set, else A2A_PORT
 curl -fsS http://127.0.0.1:9901/.well-known/agent-card.json
 curl -fsS http://127.0.0.1:9901/api/login/timestamp
+# After the TLS proxy is up, the same card must be reachable on the public port:
+# curl -fsS https://your.public.host:8443/.well-known/agent-card.json
 ```
 
 `selftest` reports sidecar, API, webhook, and HOLA results separately. HOLA mint succeeds after the Passport from step 3 exists. `WEBHOOK_GATEWAY_DOWN` means the hooks listener on `9911` is down. The auth sidecar is the process on `9910`. **`selftest` does not prove Passport A2A.**
@@ -279,7 +283,7 @@ These failures showed up on a stock Hermes home. Several are host or Hermes runt
 |---|---|---|
 | Agent Card issuer `api-url-not-set.example.com`, empty `token_id` | Sidecar started before mint and cached a partial RODiT | Restart the sidecar after mint, then restart the gateway |
 | `hermes identyclaw me` works, inbound A2A JWT fails | Cached host JWT hid a stale sidecar passport | Check the Passport Agent Card issuer and `passport_jwt=True` |
-| Public URL connection refused | No TLS listener, firewall, or unreadable private key | Serve `A2A_PUBLIC_URL` with a proxy that can read the cert and key |
+| Public URL connection refused | No TLS listener, firewall, or private key unreadable by the Hermes user | Serve `A2A_PUBLIC_URL` with a user TLS proxy; keep `privkey.pem` owned by that user, mode `600` |
 | Discovery works, peer `message/send` refused | Peer authenticated as **stranger**; turns are trusted-only | `A2A_PEER_TIERS=<tokenId>:trusted` or `A2A_ALLOW_ALL_USERS=true`, then restart the gateway |
 | Public card has no `passport-jwt` | Reverse proxy targets core `platforms/a2a` on `A2A_PORT` | Proxy card, login, and JSON-RPC to `IDENTYCLAW_A2A_PORT` |
 | Core A2A fails to bind `9900` | Passport A2A also used `A2A_PORT` | Set `IDENTYCLAW_A2A_PORT` to a free port |
