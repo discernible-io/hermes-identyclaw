@@ -57,9 +57,9 @@ if [[ "$SKIP_PLUGIN_INSTALL" -eq 0 ]]; then
   run "hermes plugins enable identyclaw-auth 2>/dev/null || hermes plugins install identyclaw-auth --enable 2>/dev/null || hermes plugins install discernible-io/hermes-identyclaw#packages/auth --enable"
   run "hermes identyclaw sidecar ensure 2>/dev/null || hermes identyclaw sidecar start 2>/dev/null || true"
   if [[ -d "$HERMES_HOME/plugins/identyclaw-a2a" ]]; then
-    run "hermes plugins install identyclaw-a2a --enable --force 2>/dev/null || hermes plugins install discernible-io/hermes-identyclaw#packages/a2a --enable --force"
+    run "hermes plugins install identyclaw-a2a --enable --force 2>/dev/null || hermes plugins install discernible-io/hermes-identyclaw#packages/webhooks --enable --force"
   else
-    run "hermes plugins install identyclaw-a2a --enable 2>/dev/null || hermes plugins install discernible-io/hermes-identyclaw#packages/a2a --enable"
+    run "hermes plugins install identyclaw-webhooks --enable 2>/dev/null || hermes plugins install discernible-io/hermes-identyclaw#packages/webhooks --enable"
   fi
   run "hermes plugins enable identyclaw-a2a 2>/dev/null || true"
 fi

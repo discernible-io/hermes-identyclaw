@@ -23,7 +23,7 @@ Peer packages (same monorepo):
 ## Install
 
 ```bash
-hermes plugins install identyclaw-auth   # catalog, or: discernible-io/hermes-identyclaw#packages/auth
+hermes plugins install discernible-io/hermes-identyclaw#packages/auth --enable
 hermes identyclaw install-deps          # npm ci + NEAR account if missing
 # Mint Passport at https://purchase.identyclaw.com — paste ONLY the printed account_id
 hermes identyclaw me
@@ -67,8 +67,8 @@ Configure Passport peers **without** a static bearer (mint via sidecar
 # config.yaml
 a2a_agents:
   peer_name:
-    url: https://peer.example:8443
-    capabilities: [concierge]
+    url: https://peer.example
+    capabilities: [a2a]
     # omit auth:
 
 # .env
@@ -105,6 +105,12 @@ hand-pick a transport. **API calls from agents and scripts go through these
 tools, full stop.** `hermes identyclaw request|me` remain for humans and
 debug (the Hermes CLI itself takes ~10 s to start).
 
+A mutating call (`POST`/`PUT`/`PATCH`/`DELETE`) that times out or otherwise
+loses the sidecar response after the request may already have been sent
+returns `SIDECAR_RESULT_UNKNOWN` and does **not** resend through idcp.
+Re-read observed state before retrying. Connection-refused still falls
+back, because that send never started.
+
 #### Change-gated reads (`probe`)
 
 Slow read endpoints (feeds, health walks) that move only when a cheap
@@ -130,11 +136,17 @@ also available on the tool.
   delete `jwt-*.txt`.
 - **401** means the session is dead or rotated. `RoditClient` re-reads the
   token store, then re-logs into that gate and retries once.
-- **403 `INVALID_TOKEN`** means the JWT or RODiT was rejected. Do not treat
-  it as a session rotation. Do NOT force `ensure_session --force` or delete
-  `jwt-*.txt` for a 403.
+- **403 `INVALID_TOKEN`** means the cached JWT failed signature validation.
+  The client remints once for that code only, then retries. Other 403s
+  (`NOT_OWNER`, `INVALID_SIGNATURE`, `CAS_*`) are permission failures — do
+  not remint, force `ensure_session --force`, or delete `jwt-*.txt`.
 
-Deleting a live session over a 403 or 503 is the classic self-inflicted outage.
+Deleting a live session over a permission 403 or 503 is the classic self-inflicted outage.
+
+The sidecar listens on a Unix socket (`$HERMES_HOME/runtime/identyclaw-auth.sock`)
+and loopback TCP. Mutating routes require the bearer **and** a local caller
+check (`SO_PEERCRED` / `/proc`): same UID plus Hermes/identyclaw/idcp, a
+descendant of the sidecar starter, or `IDENTYCLAW_SIDECAR_PEER_PIDS`.
 
 Sidecar health is a socket check of `GET /health` (service `hermes-identyclaw-auth`). A pidfile is not liveness. Plugin and sidecar must agree on API `v1` (`POST /v1/login_server`); a skew returns `SIDECAR_VERSION_MISMATCH` instead of a 401 cascade. The pin is `sidecar-compat.lock.json`.
 
@@ -253,6 +265,7 @@ IDENTYCLAW_AUTH_PORT=9910
 IDENTYCLAW_HOOKS_PORT=9911
 A2A_PUBLIC_URL=https://your.public.host
 A2A_PORT=9900
+# IDENTYCLAW_A2A_PORT=9901   # use when core platforms/a2a already binds A2A_PORT
 ```
 
 Inbound JWT `aud` resolves from `RoditClient.getConfigOwnRodit().own_rodit.owner_id`.

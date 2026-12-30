@@ -7,8 +7,8 @@ import logging
 import socket
 import time
 import urllib.error
-import urllib.request
 from typing import Any, Optional
+from urllib.parse import urlparse, urlunparse
 
 from plugins.platforms.a2a import protocol, security
 from plugins.platforms.a2a.tools import (
@@ -93,6 +93,59 @@ class PassportMintError(RuntimeError):
         super().__init__(f"Passport login_server failed for {peer_url}{status}: {detail}")
 
 
+def _default_port(scheme: str) -> Optional[int]:
+    if scheme == "https":
+        return 443
+    if scheme == "http":
+        return 80
+    return None
+
+
+def _origin_tuple(url: str) -> Optional[tuple[str, str, Optional[int]]]:
+    parsed = urlparse(url)
+    if not parsed.scheme or not parsed.hostname:
+        return None
+    scheme = parsed.scheme.lower()
+    port = parsed.port if parsed.port is not None else _default_port(scheme)
+    return (scheme, parsed.hostname.lower(), port)
+
+
+def rpc_url_on_configured_peer(base_url: str, card: Optional[dict]) -> str:
+    """Keep outbound RPC on the configured peer origin.
+
+    Core ``_rpc_url`` prefers the Agent Card URL. Passport mint
+    (``login_server`` via rodit-auth-be) and the operator allowlist are bound
+    to ``a2a_agents.url``. Same-origin card paths stay; a cross-origin card
+    URL is rewritten onto that configured origin, keeping the card path.
+    """
+    configured = (base_url or "").rstrip("/")
+    advertised = str(_rpc_url(base_url, card) or "").strip()
+    if not advertised:
+        return configured
+    if advertised.startswith("/"):
+        return configured + advertised
+    cfg_origin = _origin_tuple(configured)
+    adv_origin = _origin_tuple(advertised)
+    if cfg_origin is None:
+        return advertised.rstrip("/") or configured
+    if adv_origin is None or adv_origin == cfg_origin:
+        return advertised.rstrip("/")
+    parsed_cfg = urlparse(configured)
+    parsed_adv = urlparse(advertised)
+    rewritten = parsed_cfg._replace(
+        path=parsed_adv.path or parsed_cfg.path or "",
+        params="",
+        query=parsed_adv.query,
+        fragment="",
+    )
+    return urlunparse(rewritten).rstrip("/")
+
+
+def select_rpc_url(base_url: str, card: Optional[dict]) -> str:
+    """JSON-RPC stays on the configured peer that received the Passport mint."""
+    return rpc_url_on_configured_peer(base_url, card)
+
+
 def _auth_header_passport(peer: dict) -> dict:
     """Static bearer from config, else login_server to the configured peer URL.
 
@@ -171,7 +224,7 @@ def _send_task(agent_label: str, peer: dict, message: str, context_id: str) -> t
         rpc_body["params"]["tenant"] = tenant
     security.audit("outbound", agent_label, rpc_body["id"], safe_message)
     protocol.persist_message(ctx, "user", safe_message, rpc_body["id"])
-    rpc_url = _rpc_url(base_url, card)
+    rpc_url = select_rpc_url(base_url, card)
 
     def _post(hdrs: dict) -> dict:
         return _http_post_json(rpc_url, rpc_body, hdrs, timeout)
@@ -265,8 +318,8 @@ def identyclaw_a2a_call(args: dict, **_: Any) -> str:
             f"Error: could not mint Passport JWT for '{agent}' before calling the peer — {e.detail}. "
             "The local auth sidecar (socket /health on IDENTYCLAW_AUTH_PORT) is separate from the "
             "webhook gateway. A dead /hooks listener is WEBHOOK_GATEWAY_DOWN and does not mean "
-            "this mint failed. Check `hermes identyclaw selftest`, then peer /api/login* "
-            "(co-located peers may need http://127.0.0.1:<A2A_PORT> because public :8443 hairpins fail)."
+            "this mint failed. Check `hermes identyclaw selftest`, then the configured peer "
+            "/api/login* (rodit-auth-be login_server uses a2a_agents.url)."
         )
     except urllib.error.HTTPError as e:
         base = (peer.get("url") or "").rstrip("/")
@@ -345,7 +398,7 @@ _TOOL_SPECS = (
         {
             "url": {
                 "type": "string",
-                "description": "Peer base URL (e.g. https://peer.example.com:8443).",
+                "description": "Peer base URL (e.g. https://peer.example).",
             }
         },
         ["url"],

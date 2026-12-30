@@ -74,7 +74,11 @@ export async function ensureSession({
     }
   }
 
-  const jwt = loadJwt(baseUrl) || login.jwt_token;
+  // Prefer the fresh login result: after login_server the disk cache may still
+  // hold the pre-mint token (SDK store write missed / second process rotated
+  // the session in between). Re-saving that stale token makes `--force` look
+  // healthy while the session stays dead server-side (session_not_found).
+  const jwt = login.jwt_token || loadJwt(baseUrl);
   const jwt_path = saveJwt(jwt, baseUrl, {
     tokenId,
     accountid: creds.accountid,
@@ -89,6 +93,26 @@ export async function ensureSession({
     accountid: creds.accountid,
     jwt_path,
   };
+}
+
+/**
+ * Purge a server-side-dead cached session, then cold-remint.
+ *
+ * A cached host JWT dies when the gate rotates/invalidates its RODiT session
+ * (expiry, sidecar restart, parallel mint — 401 session_not_found /
+ * INVALIDATED_TOKEN). Reminting alone is not enough: ensureSession may re-save
+ * the stale disk token. Purging first (jwt-<host>.txt + sessions.json entry)
+ * guarantees the fresh login_server token is what gets persisted. Callers
+ * retry the failed request exactly once on the reminted token.
+ */
+export async function remintSession({ baseUrl = defaultBaseUrl() } = {}) {
+  baseUrl = assertAllowedApiBaseUrl(baseUrl);
+  try {
+    clearJwt(baseUrl);
+  } catch {
+    /* best-effort: read-only mounts still remint in memory */
+  }
+  return ensureSession({ baseUrl, force: true });
 }
 
 export async function apiRequest({
@@ -151,6 +175,33 @@ export async function apiRequest({
   } finally {
     if (timer) clearTimeout(timer);
   }
+  // Gate 4.0.10 still answers a corrupted cached JWT with 403 INVALID_TOKEN
+  // (signature verification failed), not 401. Remint once for that code only.
+  // Other 403s (NOT_OWNER, INVALID_SIGNATURE, CAS_*) stay permission failures.
+  if (refreshOn401 && isInvalidTokenRejection(res)) {
+    try {
+      await client.refreshToken({ baseUrl, preferLogin: true });
+    } catch {
+      return {
+        ok: res.ok,
+        status: res.status,
+        baseUrl,
+        path,
+        body: res.body ?? "",
+      };
+    }
+    try {
+      res = await client.request(methodUpper, path, data, {
+        ...roptions,
+        autoRefresh: false,
+      });
+    } catch (err) {
+      if (timedOut) {
+        throw new Error(timedOut);
+      }
+      throw err;
+    }
+  }
   return {
     ok: res.ok,
     status: res.status,
@@ -158,6 +209,26 @@ export async function apiRequest({
     path,
     body: res.body ?? "",
   };
+}
+
+export function apiErrorCode(body) {
+  if (!body) return "";
+  if (typeof body === "string") {
+    try {
+      return apiErrorCode(JSON.parse(body));
+    } catch {
+      return "";
+    }
+  }
+  if (typeof body === "object") {
+    return String(body.error?.code || body.code || "");
+  }
+  return "";
+}
+
+/** True when the gate rejected the cached JWT itself, regardless of 401 vs 403. */
+export function isInvalidTokenRejection(res) {
+  return Number(res?.status) === 403 && apiErrorCode(res?.body) === "INVALID_TOKEN";
 }
 
 export async function me(baseUrl = defaultBaseUrl()) {

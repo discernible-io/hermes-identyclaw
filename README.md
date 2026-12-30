@@ -19,7 +19,7 @@ Install these plugins from this GitHub monorepo. On Hermes 1.1.2, `hermes plugin
 A working Passport install is:
 
 1. `identyclaw-auth` — enroll, host login, HOLA/filesign, localhost sidecar on `127.0.0.1:9910`
-2. `identyclaw-webhooks` — signed `/hooks/*` on port `9911` and Passport A2A on port `9900`
+2. `identyclaw-webhooks` — signed `/hooks/*` on port `9911` and Passport A2A on `IDENTYCLAW_A2A_PORT` or `A2A_PORT`
 
 `packages/a2a` is source only. Passport A2A ships inside `identyclaw-webhooks`.
 
@@ -133,18 +133,19 @@ hermes plugins install discernible-io/hermes-identyclaw#packages/presence --enab
 
 ### 6. Enable the listeners in `$HERMES_HOME/.env`
 
-Plugin setup prints suggested values. Write them into `$HERMES_HOME/.env` yourself. The gateway starts the hooks platform when `IDENTYCLAW_HOOKS_PORT` is set, and starts Passport A2A when `A2A_PORT` is set:
+Plugin setup prints suggested values. Write them into `$HERMES_HOME/.env` yourself. The gateway starts the hooks platform when `IDENTYCLAW_HOOKS_PORT` is set, and starts Passport A2A when `IDENTYCLAW_A2A_PORT` or `A2A_PORT` is set:
 
 ```bash
 IDENTYCLAW_AUTH_PORT=9910
 IDENTYCLAW_HOOKS_PORT=9911
 IDENTYCLAW_HOOKS_HOST=127.0.0.1
 A2A_PORT=9900
+# IDENTYCLAW_A2A_PORT=9901   # use when core platforms/a2a already binds A2A_PORT
 A2A_HOST=127.0.0.1
 # A2A_PUBLIC_URL=https://your.public.host
 ```
 
-Keep hooks and A2A on loopback. Put a TLS reverse proxy in front when peers must reach them from the internet. Bundled Hermes `platforms/a2a` also binds `A2A_PORT`. If the gateway log shows `Address already in use` on `9900`, keep one listener on that port and change or disable the other.
+Keep hooks and A2A on loopback. Put a TLS reverse proxy in front when peers must reach them from the internet. Bundled Hermes `platforms/a2a` also binds `A2A_PORT`. If both listeners need to stay up, set `IDENTYCLAW_A2A_PORT` to a free port for Passport A2A.
 
 ### 7. Restart the gateway and verify
 
@@ -243,9 +244,9 @@ Each package has its own `plugin.yaml` version. Catalog pins the monorepo **git 
 
 | Package | Version |
 |---------|---------|
-| auth | 0.4.23 |
-| webhooks (+ A2A) | 0.3.5 |
-| a2a (source) | 0.3.6 |
+| auth | 0.4.26 |
+| webhooks (+ A2A) | 0.3.8 |
+| a2a (source) | 0.3.9 |
 | presence | 0.1.5 |
 
 ## Backlog

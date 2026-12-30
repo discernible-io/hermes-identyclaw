@@ -1,6 +1,6 @@
 name: identyclaw-auth
 label: IdentyClaw Auth
-version: 0.4.23
+version: 0.4.26
 manifest_version: 2
 api_version: 1
 description: >
@@ -15,8 +15,6 @@ homepage: https://github.com/discernible-io/hermes-identyclaw
 tags: [identity, passport, near, rodit, hola, auth, sidecar]
 provides_hooks:
   - on_session_start
-provides_cli:
-  - identyclaw
 provides_tools:
   - identyclaw_enroll
   - identyclaw_ensure_session

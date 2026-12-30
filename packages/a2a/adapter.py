@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import os
 from http.server import ThreadingHTTPServer
 from typing import Optional
 
@@ -213,6 +214,11 @@ class IdentyClawA2AAdapter(A2AAdapter):
         self.platform = Platform(_PLATFORM_NAME)
         self._security_context = PassportA2ASecurityContext.capture()
         self.host = self._security_context.resolve_bind_host()
+        # Core platforms/a2a also binds A2A_PORT (default 9900). Prefer a
+        # Passport-specific port so both listeners can sit beside each other.
+        passport_port = (os.getenv("IDENTYCLAW_A2A_PORT") or "").strip()
+        if passport_port:
+            self.port = int(passport_port)
         if isinstance(self._security_context, PassportA2ASecurityContext):
             logger.info(
                 "IdentyClaw A2A: authn-open / authz-tiered "
