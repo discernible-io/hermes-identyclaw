@@ -31,18 +31,24 @@ class IdentyClawA2ARequestHandler(A2ARequestHandler):
     """Extends bundled handler with RODiT login routes + tiered authz."""
 
     def do_GET(self):  # noqa: N802
-        route = self.adapter._route_for_path(self.path)
-        subpath = route["subpath"].rstrip("/") or "/"
-        if subpath == "/api/login/timestamp":
-            return self._proxy_login_timestamp()
-        return super().do_GET()
+        from .sidecar_client import bound_sidecar
+
+        with bound_sidecar(getattr(self.adapter, "_sidecar", None)):
+            route = self.adapter._route_for_path(self.path)
+            subpath = route["subpath"].rstrip("/") or "/"
+            if subpath == "/api/login/timestamp":
+                return self._proxy_login_timestamp()
+            return super().do_GET()
 
     def do_POST(self):  # noqa: N802
-        route = self.adapter._route_for_path(self.path)
-        subpath = route["subpath"].rstrip("/") or "/"
-        if subpath == "/api/login":
-            return self._proxy_login()
-        return self._dispatch_jsonrpc()
+        from .sidecar_client import bound_sidecar
+
+        with bound_sidecar(getattr(self.adapter, "_sidecar", None)):
+            route = self.adapter._route_for_path(self.path)
+            subpath = route["subpath"].rstrip("/") or "/"
+            if subpath == "/api/login":
+                return self._proxy_login()
+            return self._dispatch_jsonrpc()
 
     def _proxy_login_timestamp(self) -> None:
         try:
@@ -193,9 +199,9 @@ class IdentyClawA2ARequestHandler(A2ARequestHandler):
         elif handler_name == "_rpc_message_stream":
             adapter._rpc_message_stream(self, req_id, params, identity, agent=agent)
         elif handler_name == "_rpc_tasks_subscribe":
-            adapter._rpc_tasks_subscribe(self, req_id, params, agent=agent)
+            adapter._rpc_tasks_subscribe(self, req_id, params, agent=agent, peer=identity)
         else:
-            result = getattr(adapter, handler_name)(req_id, params, agent=agent)
+            result = getattr(adapter, handler_name)(req_id, params, agent=agent, peer=identity)
             if (
                 isinstance(sec, PassportA2ASecurityContext)
                 and isinstance(result, dict)
@@ -227,6 +233,13 @@ class IdentyClawA2AAdapter(A2AAdapter):
                 len(self._security_context.peer_tiers),
                 self._security_context.allow_all_users,
             )
+        self._sidecar = None
+        self._freeze_sidecar()
+
+    def _freeze_sidecar(self) -> None:
+        from .sidecar_client import capture_sidecar
+
+        self._sidecar = capture_sidecar()
 
     def _peer_scope_task_rpc(self, result: dict, identity: str) -> dict:
         """Limit stranger tasks/get|list to records whose peer equals the caller."""
@@ -316,6 +329,7 @@ class IdentyClawA2AAdapter(A2AAdapter):
         return card
 
     async def connect(self, **_kwargs) -> bool:
+        self._freeze_sidecar()
         self._loop = asyncio.get_running_loop()
         try:
             self._httpd = ThreadingHTTPServer(

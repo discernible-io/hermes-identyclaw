@@ -7,6 +7,7 @@
 set -euo pipefail
 
 HERMES_HOME="${HERMES_HOME:-$HOME/.hermes}"
+SECRETS_DIR="${IDENTYCLAW_SECRETS_DIR:-$HERMES_HOME/secrets}"
 AUTH_ROOT="${IDENTYCLAW_AUTH_ROOT:-}"
 UNIT_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user"
 UNIT_NAME="identyclaw-auth-sidecar.service"
@@ -32,14 +33,14 @@ fi
 
 # Pick NEAR credentials: env → .active → single file under secrets/near-credentials
 CRED="${NEAR_CREDENTIALS_FILE_PATH:-}"
-ACTIVE_MARK="$HERMES_HOME/secrets/near-credentials/.active"
+ACTIVE_MARK="$SECRETS_DIR/near-credentials/.active"
 if [[ -z "$CRED" && -f "$ACTIVE_MARK" ]]; then
   base="$(tr -d '[:space:]' <"$ACTIVE_MARK")"
-  [[ -n "$base" && -f "$HERMES_HOME/secrets/near-credentials/$base" ]] \
-    && CRED="$HERMES_HOME/secrets/near-credentials/$base"
+  [[ -n "$base" && -f "$SECRETS_DIR/near-credentials/$base" ]] \
+    && CRED="$SECRETS_DIR/near-credentials/$base"
 fi
 if [[ -z "$CRED" ]]; then
-  mapfile -t creds < <(compgen -G "$HERMES_HOME/secrets/near-credentials/*.json" || true)
+  mapfile -t creds < <(compgen -G "$SECRETS_DIR/near-credentials/*.json" || true)
   if [[ ${#creds[@]} -eq 1 ]]; then
     CRED="${creds[0]}"
   elif [[ ${#creds[@]} -gt 1 ]]; then
@@ -47,16 +48,16 @@ if [[ -z "$CRED" ]]; then
     printf '  %s\n' "${creds[@]}" >&2
     exit 1
   else
-    echo "No NEAR credentials under $HERMES_HOME/secrets/near-credentials/ — run: hermes identyclaw install-deps" >&2
+    echo "No NEAR credentials under $SECRETS_DIR/near-credentials/ — run: hermes identyclaw install-deps" >&2
     exit 1
   fi
 fi
 
-mkdir -p "$UNIT_DIR" "$HERMES_HOME/secrets/identyclaw"
-chmod 700 "$HERMES_HOME/secrets/identyclaw" 2>/dev/null || true
+mkdir -p "$UNIT_DIR" "$SECRETS_DIR/identyclaw"
+chmod 700 "$SECRETS_DIR/identyclaw" 2>/dev/null || true
 
 # Record credentials in plugin state (not Hermes .env).
-STATE_FILE="$HERMES_HOME/secrets/identyclaw/plugin-state.json"
+STATE_FILE="$SECRETS_DIR/identyclaw/plugin-state.json"
 python3 - "$STATE_FILE" "$CRED" <<'PY' || true
 import json, pathlib, sys, datetime
 path = pathlib.Path(sys.argv[1])
@@ -101,6 +102,7 @@ Wants=network-online.target
 Type=simple
 WorkingDirectory=$AUTH_ROOT
 Environment=HERMES_HOME=$HERMES_HOME
+Environment=IDENTYCLAW_SECRETS_DIR=$SECRETS_DIR
 Environment=IDENTYCLAW_AUTH_PORT=$PORT
 Environment=NEAR_CREDENTIALS_FILE_PATH=$CRED
 ExecStart=$NODE_BIN $AUTH_ROOT/bin/sidecar.mjs --port $PORT

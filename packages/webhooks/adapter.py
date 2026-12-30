@@ -75,6 +75,12 @@ class HooksRequestHandler(BaseHTTPRequestHandler):
         return self._json(404, {"error": "not found"})
 
     def do_POST(self):  # noqa: N802
+        from .sidecar_client import bound_sidecar
+
+        with bound_sidecar(getattr(self.adapter, "_sidecar", None)):
+            return self._do_POST()
+
+    def _do_POST(self):  # noqa: N802
         path = urlsplit(self.path).path.rstrip("/") or "/"
         if path not in ("/hooks/wake", "/hooks/agent"):
             return self._json(404, {"error": "not found"})
@@ -225,12 +231,20 @@ class IdentyClawHooksAdapter(BasePlatformAdapter):
         self._httpd: Optional[ThreadingHTTPServer] = None
         self._server_thread: Optional[threading.Thread] = None
         self._loop: Optional[asyncio.AbstractEventLoop] = None
+        self._sidecar = None
+        self._freeze_sidecar()
+
+    def _freeze_sidecar(self) -> None:
+        from .sidecar_client import capture_sidecar
+
+        self._sidecar = capture_sidecar()
 
     @property
     def name(self) -> str:
         return "IdentyClawHooks"
 
     async def connect(self, **_kwargs) -> bool:
+        self._freeze_sidecar()
         self._loop = asyncio.get_running_loop()
         try:
             self._httpd = _bind_with_retry(self.host, self.port, HooksRequestHandler)

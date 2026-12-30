@@ -47,9 +47,7 @@ _CHILD_ENV_ALLOW = {
     "IDENTYCLAW_AUTH_HOST",
     "IDENTYCLAW_AUTH_PORT",
     "IDENTYCLAW_AUTH_HOST_ALLOW_NON_LOOPBACK",
-    "IDENTYCLAW_SECRETS_DIR",
     "IDENTYCLAW_NODE_BIN",
-    "NEAR_RPC_URL",
     "NEAR_CONTRACT_ID",
     "SECURITY_OPTIONS_LOGIN_MODE",
     "LOG_LEVEL",
@@ -87,39 +85,17 @@ def _env_config(name: str) -> str:
     return (os.getenv(name) or "").strip()
 
 
-def _read_dotenv_key(path: Path, key: str) -> str:
-    """Read one KEY=value from a dotenv file. Does not import other keys."""
-    try:
-        text = path.read_text(encoding="utf-8")
-    except OSError:
-        return ""
-    for raw in text.splitlines():
-        line = raw.strip()
-        if not line or line.startswith("#") or "=" not in line:
-            continue
-        name, value = line.split("=", 1)
-        name = name.strip()
-        if name.startswith("export "):
-            name = name[7:].strip()
-        if name != key:
-            continue
-        value = value.strip()
-        if len(value) >= 2 and value[0] == value[-1] and value[0] in {'"', "'"}:
-            value = value[1:-1].strip()
-        return value
-    return ""
-
-
 DEFAULT_NEAR_RPC_URL = "https://rpc.mainnet.fastnear.com"
 
 
 def resolve_near_rpc_url() -> str:
-    """Plugin/profile NEAR RPC: secret_scope/env, then $HERMES_HOME/.env, else FastNear."""
-    configured = _env_config("NEAR_RPC_URL")
-    if configured:
-        return configured
-    from_profile = _read_dotenv_key(hermes_home() / ".env", "NEAR_RPC_URL")
-    return from_profile or DEFAULT_NEAR_RPC_URL
+    """NEAR RPC from the active profile secret_scope only, else FastNear.
+
+    Do not read process env or ``$HERMES_HOME/.env`` here (catalog review
+    2026-12-22, item 2). Node children receive the resolved value on their env.
+    """
+    configured = _get_secret("NEAR_RPC_URL")
+    return configured or DEFAULT_NEAR_RPC_URL
 
 
 def hermes_home() -> Path:
@@ -265,7 +241,13 @@ class SidecarSecretsError(RuntimeError):
 
 
 def secrets_dir() -> Path:
-    raw = (os.getenv("IDENTYCLAW_SECRETS_DIR") or "").strip()
+    """Identity/secrets root for the active profile.
+
+    Optional override comes from secret_scope only — never a process-wide
+    getenv — so multiplexed profiles cannot share one Passport folder
+    (catalog review 2026-12-22, item 1).
+    """
+    raw = _get_secret("IDENTYCLAW_SECRETS_DIR")
     if raw:
         return Path(raw).expanduser().resolve()
     return hermes_home() / "secrets"
@@ -417,7 +399,7 @@ def install_node_deps(*, omit_dev: bool = True) -> int:
 
 
 def near_credentials_dir() -> Path:
-    raw = (os.getenv("IDENTYCLAW_NEAR_CREDENTIALS_DIR") or "").strip()
+    raw = _get_secret("IDENTYCLAW_NEAR_CREDENTIALS_DIR")
     if raw:
         return Path(raw).expanduser().resolve()
     return secrets_dir() / "near-credentials"
@@ -648,6 +630,8 @@ def _child_env() -> dict[str, str]:
             env[key] = val
     env["HERMES_HOME"] = home
     env["IDENTYCLAW_HOME"] = home
+    env["IDENTYCLAW_SECRETS_DIR"] = str(secrets_dir())
+    env["IDENTYCLAW_NEAR_CREDENTIALS_DIR"] = str(near_credentials_dir())
     env.setdefault("HOME", os.environ.get("HOME") or home)
     env.setdefault("PATH", os.environ.get("PATH") or "/usr/bin:/bin")
     env["NEAR_RPC_URL"] = resolve_near_rpc_url()

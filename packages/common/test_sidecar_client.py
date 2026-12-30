@@ -82,10 +82,19 @@ class SidecarClientGuardsTest(unittest.TestCase):
         except Exception:
             self.skipTest("hermes core (agent.secret_scope) not importable")
         os.environ["IDENTYCLAW_SIDECAR_TOKEN"] = "ambient-token"
-        with mock.patch("agent.secret_scope.is_multiplex_active", return_value=True), \
+        with mock.patch.object(self.sc, "_hermes_home", return_value=__import__("pathlib").Path("/tmp/idc-no-token")), \
+                mock.patch("agent.secret_scope.is_multiplex_active", return_value=True), \
                 mock.patch("agent.secret_scope._bound_secrets", return_value=None):
             self.assertEqual(self.sc.sidecar_token(), "")
             self.assertNotIn("Authorization", self.sc._headers(auth=True))
+
+    def test_bound_sidecar_ignores_later_env_changes(self) -> None:
+        os.environ["IDENTYCLAW_AUTH_PORT"] = "9910"
+        captured = self.sc.capture_sidecar()
+        os.environ["IDENTYCLAW_AUTH_PORT"] = "9999"
+        with self.sc.bound_sidecar(captured):
+            self.assertEqual(self.sc.sidecar_base(), "http://127.0.0.1:9910")
+        self.assertEqual(self.sc.sidecar_base(), "http://127.0.0.1:9999")
 
 
 if __name__ == "__main__":

@@ -1,6 +1,6 @@
 name: identyclaw-presence
 label: IdentyClaw Presence
-version: 0.1.5
+version: 0.1.6
 manifest_version: 2
 api_version: 1
 description: >
@@ -13,6 +13,8 @@ author: Discernible IO
 license: MIT
 homepage: https://github.com/discernible-io/hermes-identyclaw
 tags: [identity, passport, presence, livekit, anam, recall, zoom, teams, meet]
+provides_hooks:
+  - pre_tool_call
 provides_tools:
   - identyclaw_presence_status
   - identyclaw_presence_start
@@ -25,9 +27,11 @@ optional_env:
       Base URL of the presence control plane (start|stop|speak|status) for
       LiveKit/Anam and/or Recall meeting join. Leave unset for the contract stub.
       Anam / LiveKit / RECALL_* secrets stay on the worker host — never set them here.
+    prompt: "Presence control plane URL (optional; leave blank for stub)"
+    password: false
   - name: IDENTYCLAW_PRESENCE_CONTROL_TOKEN
     description: >
       Optional shared bearer matching worker PRESENCE_CONTROL_TOKEN. Not a
       Recall/Anam/LiveKit secret — only the Hermes↔worker control-plane gate.
-    prompt: "Presence control plane URL (optional; leave blank for stub)"
-    password: false
+    prompt: "Presence control plane token (optional)"
+    password: true

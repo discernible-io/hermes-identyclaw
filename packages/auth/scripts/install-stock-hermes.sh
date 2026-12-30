@@ -18,6 +18,7 @@
 set -euo pipefail
 
 HERMES_HOME="${HERMES_HOME:-$HOME/.hermes}"
+SECRETS_DIR="${IDENTYCLAW_SECRETS_DIR:-$HERMES_HOME/secrets}"
 AUTH_ROOT="${IDENTYCLAW_AUTH_ROOT:-}"
 SKIP_ENROLL=0
 SKIP_PLUGINS=0
@@ -140,22 +141,22 @@ fi
 
 # Do not rewrite Hermes .env / config.yaml (catalog review). Record NEAR path in
 # plugin state and print hermes/config commands for the operator.
-mkdir -p "$HERMES_HOME/secrets/identyclaw"
-chmod 700 "$HERMES_HOME/secrets/identyclaw" 2>/dev/null || true
-ACTIVE_MARK="$HERMES_HOME/secrets/near-credentials/.active"
-mapfile -t creds < <(compgen -G "$HERMES_HOME/secrets/near-credentials/*.json" || true)
+mkdir -p "$SECRETS_DIR/identyclaw"
+chmod 700 "$SECRETS_DIR/identyclaw" 2>/dev/null || true
+ACTIVE_MARK="$SECRETS_DIR/near-credentials/.active"
+mapfile -t creds < <(compgen -G "$SECRETS_DIR/near-credentials/*.json" || true)
 CHOSEN="${NEAR_CREDENTIALS_FILE_PATH:-}"
 if [[ -z "$CHOSEN" && -f "$ACTIVE_MARK" ]]; then
   base="$(tr -d '[:space:]' <"$ACTIVE_MARK")"
-  [[ -n "$base" && -f "$HERMES_HOME/secrets/near-credentials/$base" ]] \
-    && CHOSEN="$HERMES_HOME/secrets/near-credentials/$base"
+  [[ -n "$base" && -f "$SECRETS_DIR/near-credentials/$base" ]] \
+    && CHOSEN="$SECRETS_DIR/near-credentials/$base"
 fi
 if [[ -z "$CHOSEN" && ${#creds[@]} -ge 1 ]]; then
   CHOSEN="${creds[0]}"
 fi
 if [[ -n "$CHOSEN" ]]; then
   export NEAR_CREDENTIALS_FILE_PATH="$CHOSEN"
-  STATE_FILE="$HERMES_HOME/secrets/identyclaw/plugin-state.json"
+  STATE_FILE="$SECRETS_DIR/identyclaw/plugin-state.json"
   python3 - "$STATE_FILE" "$CHOSEN" <<'PY' || true
 import json, pathlib, sys, datetime
 path = pathlib.Path(sys.argv[1])

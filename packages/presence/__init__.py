@@ -14,15 +14,20 @@ def register(ctx) -> None:
     """Register presence_* tools, CLI, and skill. No Anam/LiveKit/Recall secrets here."""
     try:
         from .cli import _handle, _setup_argparse
-        from .tools import register_tools
+        from .tools import approve_meeting_join, register_tools
     except ImportError:
         from cli import _handle, _setup_argparse  # type: ignore
-        from tools import register_tools  # type: ignore
+        from tools import approve_meeting_join, register_tools  # type: ignore
 
     try:
         register_tools(ctx)
     except Exception:
         logger.warning("identyclaw-presence: failed to register tools", exc_info=True)
+
+    try:
+        ctx.register_hook("pre_tool_call", approve_meeting_join)
+    except Exception:
+        logger.warning("identyclaw-presence: failed to register meeting approval hook", exc_info=True)
 
     try:
         ctx.register_cli_command(

@@ -40,43 +40,32 @@ describe("plugin NEAR RPC config", () => {
     fs.rmSync(tmp, { recursive: true, force: true });
   });
 
-  it("reads NEAR_RPC_URL from the profile .env when process env is unset", () => {
+  it("ignores profile .env and uses the stamped process env", () => {
     fs.writeFileSync(
       path.join(tmp, ".env"),
       "NEAR_RPC_URL=https://rpc.example.test/profile\n",
       "utf8"
     );
-    assert.equal(resolveNearRpcUrl(), "https://rpc.example.test/profile");
-    assert.equal(applyPluginNearRpcEnv(), "https://rpc.example.test/profile");
-    assert.equal(process.env.NEAR_RPC_URL, "https://rpc.example.test/profile");
+    assert.equal(resolveNearRpcUrl(), DEFAULT_NEAR_RPC_URL);
+    process.env.NEAR_RPC_URL = "https://rpc.example.test/stamped";
+    assert.equal(resolveNearRpcUrl(), "https://rpc.example.test/stamped");
+    assert.equal(applyPluginNearRpcEnv(), "https://rpc.example.test/stamped");
   });
 
-  it("lets process env override the profile .env", () => {
-    fs.writeFileSync(
-      path.join(tmp, ".env"),
-      "NEAR_RPC_URL=https://rpc.example.test/profile\n",
-      "utf8"
-    );
-    process.env.NEAR_RPC_URL = "https://rpc.example.test/process";
-    assert.equal(resolveNearRpcUrl(), "https://rpc.example.test/process");
-    applyPluginNearRpcEnv();
-    assert.equal(process.env.NEAR_RPC_URL, "https://rpc.example.test/process");
-  });
-
-  it("defaults to FastNear when neither process nor profile configures RPC", () => {
+  it("defaults to FastNear when process env is unset", () => {
     assert.equal(DEFAULT_NEAR_RPC_URL, "https://rpc.mainnet.fastnear.com");
     assert.equal(resolveNearRpcUrl(), DEFAULT_NEAR_RPC_URL);
     assert.equal(applyPluginNearRpcEnv(), DEFAULT_NEAR_RPC_URL);
     assert.equal(process.env.NEAR_RPC_URL, DEFAULT_NEAR_RPC_URL);
   });
 
-  it("stamps profile RPC onto process env before RoditClient loads", () => {
+  it("does not load RPC from .env before RoditClient", () => {
     fs.writeFileSync(
       path.join(tmp, ".env"),
       'export NEAR_RPC_URL="https://rpc.example.test/quoted"\n',
       "utf8"
     );
     ensureRoditCredentialEnv();
-    assert.equal(process.env.NEAR_RPC_URL, "https://rpc.example.test/quoted");
+    assert.equal(process.env.NEAR_RPC_URL, DEFAULT_NEAR_RPC_URL);
   });
 });

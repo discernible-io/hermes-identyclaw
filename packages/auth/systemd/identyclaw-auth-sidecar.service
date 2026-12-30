@@ -10,6 +10,7 @@ Type=simple
 # Do not EnvironmentFile Hermes .env — pass only sidecar needs via Environment= (catalog review).
 WorkingDirectory=%h/.hermes/plugins/identyclaw-auth
 Environment=HERMES_HOME=%h/.hermes
+Environment=IDENTYCLAW_SECRETS_DIR=%h/.hermes/secrets
 Environment=IDENTYCLAW_AUTH_PORT=9910
 # Set NEAR_CREDENTIALS_FILE_PATH to the enrolled account JSON under secrets/near-credentials/.
 # Environment=NEAR_CREDENTIALS_FILE_PATH=%h/.hermes/secrets/near-credentials/<account>.json

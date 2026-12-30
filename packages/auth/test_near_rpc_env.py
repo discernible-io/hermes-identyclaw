@@ -1,4 +1,4 @@
-"""NEAR RPC for Node children follows plugin/profile config."""
+"""NEAR RPC for Node children follows the active profile secret_scope."""
 
 from __future__ import annotations
 
@@ -34,14 +34,10 @@ class NearRpcEnvTests(unittest.TestCase):
         self._env.stop()
         self._tmp.cleanup()
 
-    def test_profile_dotenv_supplies_rpc_when_process_env_unset(self) -> None:
-        (self.home / ".env").write_text(
-            "NEAR_RPC_URL=https://rpc.example.test/profile\n",
-            encoding="utf-8",
-        )
-        with mock.patch.object(node_bridge, "_get_secret", return_value=""), mock.patch.object(
-            node_bridge, "hermes_home", return_value=self.home
-        ):
+    def test_profile_secret_supplies_rpc(self) -> None:
+        with mock.patch.object(
+            node_bridge, "_get_secret", return_value="https://rpc.example.test/profile"
+        ), mock.patch.object(node_bridge, "hermes_home", return_value=self.home):
             self.assertEqual(
                 node_bridge.resolve_near_rpc_url(),
                 "https://rpc.example.test/profile",
@@ -49,7 +45,7 @@ class NearRpcEnvTests(unittest.TestCase):
             child = node_bridge._child_env()
         self.assertEqual(child.get("NEAR_RPC_URL"), "https://rpc.example.test/profile")
 
-    def test_process_env_overrides_profile_dotenv(self) -> None:
+    def test_dotenv_and_process_env_are_ignored(self) -> None:
         (self.home / ".env").write_text(
             "NEAR_RPC_URL=https://rpc.example.test/profile\n",
             encoding="utf-8",
@@ -60,10 +56,10 @@ class NearRpcEnvTests(unittest.TestCase):
         ):
             self.assertEqual(
                 node_bridge.resolve_near_rpc_url(),
-                "https://rpc.example.test/process",
+                node_bridge.DEFAULT_NEAR_RPC_URL,
             )
             child = node_bridge._child_env()
-        self.assertEqual(child.get("NEAR_RPC_URL"), "https://rpc.example.test/process")
+        self.assertEqual(child.get("NEAR_RPC_URL"), "https://rpc.mainnet.fastnear.com")
 
     def test_unset_rpc_defaults_to_fastnear(self) -> None:
         with mock.patch.object(node_bridge, "_get_secret", return_value=""), mock.patch.object(
@@ -75,6 +71,26 @@ class NearRpcEnvTests(unittest.TestCase):
             )
             child = node_bridge._child_env()
         self.assertEqual(child.get("NEAR_RPC_URL"), "https://rpc.mainnet.fastnear.com")
+
+    def test_secrets_dir_ignores_process_wide_override(self) -> None:
+        os.environ["IDENTYCLAW_SECRETS_DIR"] = str(self.home / "shared-secrets")
+        with mock.patch.object(node_bridge, "_get_secret", return_value=""), mock.patch.object(
+            node_bridge, "hermes_home", return_value=self.home
+        ):
+            self.assertEqual(node_bridge.secrets_dir(), self.home / "secrets")
+            child = node_bridge._child_env()
+        self.assertEqual(child.get("IDENTYCLAW_SECRETS_DIR"), str(self.home / "secrets"))
+
+    def test_secrets_dir_uses_profile_secret_override(self) -> None:
+        override = str(self.home / "profile-secrets")
+
+        def fake_secret(name: str) -> str:
+            return override if name == "IDENTYCLAW_SECRETS_DIR" else ""
+
+        with mock.patch.object(node_bridge, "_get_secret", side_effect=fake_secret), mock.patch.object(
+            node_bridge, "hermes_home", return_value=self.home
+        ):
+            self.assertEqual(node_bridge.secrets_dir(), Path(override).resolve())
 
 
 if __name__ == "__main__":

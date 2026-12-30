@@ -13,8 +13,11 @@ import os
 import socket
 import urllib.error
 import urllib.request
+from contextlib import contextmanager
+from contextvars import ContextVar
+from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Optional
+from typing import Any, Iterator, Optional
 from urllib.parse import urlparse
 
 _LOOPBACK_HOSTS = frozenset({"127.0.0.1", "localhost", "::1"})
@@ -67,14 +70,14 @@ def _assert_loopback_host(host: str) -> str:
     )
 
 
-def sidecar_base() -> str:
+def _live_sidecar_base() -> str:
     host = _assert_loopback_host(_env_config("IDENTYCLAW_AUTH_HOST") or "127.0.0.1")
     port = _env_config("IDENTYCLAW_AUTH_PORT") or "9910"
     port = port.strip() or "9910"
     return f"http://{host}:{port}"
 
 
-def sidecar_socket_path() -> Path:
+def _live_sidecar_socket_path() -> Path:
     override = (_env_config("IDENTYCLAW_AUTH_SOCKET") or "").strip()
     if override:
         return Path(override).expanduser()
@@ -111,7 +114,7 @@ def _normalize_sidecar_token(raw: str) -> str:
     return token
 
 
-def sidecar_token() -> str:
+def _live_sidecar_token() -> str:
     env = _normalize_sidecar_token(_get_secret("IDENTYCLAW_SIDECAR_TOKEN") or "")
     if env:
         return env
@@ -122,6 +125,63 @@ def sidecar_token() -> str:
     except OSError:
         pass
     return ""
+
+
+@dataclass(frozen=True)
+class SidecarBinding:
+    """Sidecar address and token captured while the profile is active."""
+
+    base: str
+    token: str
+    socket_path: Path
+
+
+_BOUND: ContextVar[Optional[SidecarBinding]] = ContextVar(
+    "identyclaw_sidecar_binding", default=None
+)
+
+
+def capture_sidecar() -> SidecarBinding:
+    """Resolve sidecar host/token/socket once (adapter create / connect)."""
+    return SidecarBinding(
+        base=_live_sidecar_base(),
+        token=_live_sidecar_token(),
+        socket_path=_live_sidecar_socket_path(),
+    )
+
+
+@contextmanager
+def bound_sidecar(binding: Optional[SidecarBinding]) -> Iterator[None]:
+    """Use a captured binding on request threads that carry no profile."""
+    if binding is None:
+        yield
+        return
+    token = _BOUND.set(binding)
+    try:
+        yield
+    finally:
+        _BOUND.reset(token)
+
+
+def sidecar_base() -> str:
+    bound = _BOUND.get()
+    if bound is not None:
+        return bound.base
+    return _live_sidecar_base()
+
+
+def sidecar_socket_path() -> Path:
+    bound = _BOUND.get()
+    if bound is not None:
+        return bound.socket_path
+    return _live_sidecar_socket_path()
+
+
+def sidecar_token() -> str:
+    bound = _BOUND.get()
+    if bound is not None:
+        return bound.token
+    return _live_sidecar_token()
 
 
 def _headers(*, auth: bool = False) -> dict[str, str]:

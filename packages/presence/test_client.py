@@ -225,5 +225,31 @@ class AmbientEnvIgnoredTests(unittest.TestCase):
         self.assertNotIn('os.environ.get("IDENTYCLAW_PRESENCE_CONTROL_TOKEN"', src)
 
 
+class MeetingApprovalTests(unittest.TestCase):
+    def test_recall_join_asks_the_user(self):
+        directive = tools.approve_meeting_join(
+            tool_name="identyclaw_presence_start",
+            args={"channel": "recall", "meeting_url": "https://meet.google.com/abc-defg-hij"},
+        )
+        self.assertEqual(directive["action"], "approve")
+        self.assertIn("https://meet.google.com/abc-defg-hij", directive["message"])
+
+    def test_livekit_start_does_not_ask(self):
+        self.assertIsNone(
+            tools.approve_meeting_join(
+                tool_name="identyclaw_presence_start",
+                args={"channel": "livekit"},
+            )
+        )
+
+    def test_other_tools_are_ignored(self):
+        self.assertIsNone(
+            tools.approve_meeting_join(
+                tool_name="identyclaw_presence_status",
+                args={},
+            )
+        )
+
+
 if __name__ == "__main__":
     unittest.main()

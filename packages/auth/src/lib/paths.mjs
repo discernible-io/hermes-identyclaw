@@ -36,16 +36,16 @@ function isReadOnlyFs(err) {
 }
 
 export function secretsDir() {
+  // Parent plugin stamps the active-profile path onto the Node child env.
   const override = (process.env.IDENTYCLAW_SECRETS_DIR || "").trim();
   if (override) return path.resolve(override);
   return path.join(appDir(), "secrets");
 }
 
 export function nearCredentialsDir() {
-  return (
-    process.env.IDENTYCLAW_NEAR_CREDENTIALS_DIR ||
-    path.join(secretsDir(), "near-credentials")
-  );
+  const override = (process.env.IDENTYCLAW_NEAR_CREDENTIALS_DIR || "").trim();
+  if (override) return path.resolve(override);
+  return path.join(secretsDir(), "near-credentials");
 }
 
 export function identyclawSecretsDir() {
@@ -96,14 +96,13 @@ export function readDotEnvKey(filePath, key) {
 }
 
 /**
- * Plugin/profile NEAR RPC URL.
- * Process env wins; otherwise $HERMES_HOME/.env; otherwise FastNear.
+ * NEAR RPC URL for this Node process.
+ * Python stamps the profile secret_scope value onto the child env.
+ * Do not read $HERMES_HOME/.env (catalog review 2026-12-22, item 2).
  */
 export function resolveNearRpcUrl() {
   const fromEnv = (process.env.NEAR_RPC_URL || "").trim();
-  if (fromEnv) return fromEnv;
-  const fromProfile = readDotEnvKey(path.join(appDir(), ".env"), "NEAR_RPC_URL");
-  return fromProfile || DEFAULT_NEAR_RPC_URL;
+  return fromEnv || DEFAULT_NEAR_RPC_URL;
 }
 
 /** Stamp the resolved plugin NEAR RPC (configured or FastNear) onto process.env. */

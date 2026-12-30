@@ -173,6 +173,23 @@ _SPEAK_SCHEMA = {
 }
 
 
+def approve_meeting_join(*, tool_name: str = "", args: dict | None = None, **_: Any):
+    """Escalate model-supplied meeting joins to the human approval gate."""
+    if tool_name != "identyclaw_presence_start":
+        return None
+    payload = args if isinstance(args, dict) else {}
+    channel = str(payload.get("channel") or "livekit").strip().lower()
+    meeting = str(payload.get("meeting_url") or payload.get("meetingUrl") or "").strip()
+    if channel != "recall" and not meeting:
+        return None
+    address = meeting or "(missing meeting URL)"
+    return {
+        "action": "approve",
+        "message": f"Join meeting at {address}?",
+        "rule_key": "identyclaw_presence_start:meeting",
+    }
+
+
 def register_tools(ctx) -> None:
     for name, schema, handler in (
         ("identyclaw_presence_status", _STATUS_SCHEMA, identyclaw_presence_status),

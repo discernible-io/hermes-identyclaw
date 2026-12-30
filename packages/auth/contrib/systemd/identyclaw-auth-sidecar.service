@@ -8,6 +8,7 @@ Wants=network-online.target
 Type=simple
 Environment=HERMES_HOME=%h/.hermes
 Environment=IDENTYCLAW_HOME=%h/.hermes
+Environment=IDENTYCLAW_SECRETS_DIR=%h/.hermes/secrets
 Environment=IDENTYCLAW_AUTH_PORT=9910
 # Do not EnvironmentFile Hermes .env — pass NEAR_CREDENTIALS_FILE_PATH / token explicitly
 # (or use scripts/install-sidecar-unit.sh). Sidecar also reads secrets/identyclaw/sidecar-token.
