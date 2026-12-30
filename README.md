@@ -102,6 +102,8 @@ hermes identyclaw me
 
 Until the Passport is minted, `me` and `ensure_session` report `LOGIN_IDENTIFIER_AMBIGUOUS` or “No RODiT instances found”. Complete the mint, then retry.
 
+`me` can later succeed from a cached host JWT even when the sidecar still holds a pre-mint RODiT. After mint, confirm inbound identity with the Agent Card check in step 7, not with `me` alone.
+
 ### 4. Start the auth sidecar
 
 Plugin install clones the tree and leaves the Node sidecar stopped. Start it on loopback:
@@ -118,6 +120,17 @@ bash "$HERMES_HOME/plugins/identyclaw-auth/scripts/install-sidecar-unit.sh"
 ```
 
 `IDENTYCLAW_SIDECAR_AUTOSTART` defaults to `false`. Leave it off unless you want session start to spawn the sidecar.
+
+If the sidecar or its systemd unit was already running **before** the Passport was minted, restart it after mint:
+
+```bash
+hermes identyclaw sidecar stop
+hermes identyclaw sidecar start
+# or, if the user unit is installed:
+# systemctl --user restart identyclaw-auth-sidecar.service
+```
+
+A sidecar that loaded the NEAR account before mint keeps a partial RODiT: empty `token_id`, `webhook_url` unset, issuer `api-url-not-set.example.com`. Host login and HOLA can still look healthy. Inbound Passport A2A then validates against that placeholder issuer and rejects real peer JWTs. Restarting the sidecar reloads `token_id`, issuer `https://api.identyclaw.com`, and the Passport `webhook_url` from chain.
 
 ### 5. Install webhooks and Passport A2A
 
@@ -137,15 +150,22 @@ Plugin setup prints suggested values. Write them into `$HERMES_HOME/.env` yourse
 
 ```bash
 IDENTYCLAW_AUTH_PORT=9910
+IDENTYCLAW_BASE_URL=https://api.identyclaw.com
 IDENTYCLAW_HOOKS_PORT=9911
 IDENTYCLAW_HOOKS_HOST=127.0.0.1
 A2A_PORT=9900
-# IDENTYCLAW_A2A_PORT=9901   # use when core platforms/a2a already binds A2A_PORT
+IDENTYCLAW_A2A_PORT=9901   # required when core platforms/a2a also binds A2A_PORT
 A2A_HOST=127.0.0.1
-# A2A_PUBLIC_URL=https://your.public.host
+A2A_PUBLIC_URL=https://your.public.host
+# A2A_AGENT_NAME=<your Passport tokenId>
+# Turns are owner opt-in. Pick one:
+# A2A_PEER_TIERS=<peerTokenId>:trusted
+# A2A_ALLOW_ALL_USERS=true    # every authenticated Passport holder is trusted
 ```
 
-Keep hooks and A2A on loopback. Put a TLS reverse proxy in front when peers must reach them from the internet. Bundled Hermes `platforms/a2a` also binds `A2A_PORT`. If both listeners need to stay up, set `IDENTYCLAW_A2A_PORT` to a free port for Passport A2A.
+Keep hooks and A2A on loopback. Put a TLS reverse proxy in front when peers must reach them from the internet. Bundled Hermes `platforms/a2a` also binds `A2A_PORT` and does **not** speak Passport JWT. Point the public Agent Card, `/api/login/*`, and JSON-RPC at `IDENTYCLAW_A2A_PORT`, and point `/hooks/*` at `IDENTYCLAW_HOOKS_PORT`. Proxying the public URL to core `9900` publishes a card with no `extensions.identyclaw.auth=passport-jwt`.
+
+The TLS terminator must be able to read the certificate **and** the private key. A root-only `privkey.pem` with no listener on the public port shows up as connection refused, not as an A2A auth error.
 
 ### 7. Restart the gateway and verify
 
@@ -156,11 +176,11 @@ hermes gateway restart
 hermes gateway status
 ```
 
-If you run the gateway in the foreground:
+If you run the gateway by hand, restart it detached so the command does not stay in the foreground:
 
 ```bash
-hermes gateway stop
-hermes gateway run
+hermes gateway restart --detach
+hermes gateway status
 ```
 
 Then, in another shell:
@@ -171,9 +191,22 @@ hermes identyclaw sidecar status
 curl -fsS http://127.0.0.1:9910/health
 curl -sS -o /dev/null -w '%{http_code}\n' http://127.0.0.1:9911/hooks/wake
 hermes identyclaw selftest
+# Passport A2A — use IDENTYCLAW_A2A_PORT when it is set, else A2A_PORT
+curl -fsS http://127.0.0.1:9901/.well-known/agent-card.json
+curl -fsS http://127.0.0.1:9901/api/login/timestamp
 ```
 
-`selftest` reports sidecar, API, webhook, and HOLA results separately. HOLA mint succeeds after the Passport from step 3 exists. `WEBHOOK_GATEWAY_DOWN` means the hooks listener on `9911` is down. The auth sidecar is the process on `9910`.
+`selftest` reports sidecar, API, webhook, and HOLA results separately. HOLA mint succeeds after the Passport from step 3 exists. `WEBHOOK_GATEWAY_DOWN` means the hooks listener on `9911` is down. The auth sidecar is the process on `9910`. **`selftest` does not prove Passport A2A.**
+
+The Passport Agent Card must include `extensions.identyclaw.auth` = `passport-jwt`, issuer `https://api.identyclaw.com`, audience = this NEAR `account_id`, and `login.timestamp` / `login.login`. After the sidecar restart, `hermes identyclaw me` should show the Passport `tokenId`. `GET /api/login/timestamp` must return `timestamp`, `timestamp_iso`, and a single-use `nonce`. An unauthenticated JSON-RPC POST to the Passport port must return `401`. Probe the public URL from **another host**; same-host checks of `A2A_PUBLIC_URL` can fail or succeed for NAT hairpin reasons that do not match the internet path.
+
+Gateway log line to confirm after restart:
+
+```text
+IdentyClaw A2A: serving on http://127.0.0.1:9901 (passport_jwt=True)
+```
+
+`passport_jwt=False`, issuer `api-url-not-set.example.com`, or a card fetched from core port `9900` means peers cannot log in with a Passport.
 
 ### Install from a local clone
 
@@ -218,14 +251,14 @@ Longer fleet notes: [`docs/onboarding.md`](docs/onboarding.md).
 
 ### A2A policy (authentication ≠ authorization)
 
-A valid RODiT Passport JWT at ingress proves who the peer is (timestamp challenge-response, no shared secret). That is enough to talk. It is not a grant to change state.
+A valid RODiT Passport JWT at ingress proves who the peer is (timestamp challenge-response, no shared secret). That is enough to authenticate. It is not a grant to start agent turns or change state.
 
 - **Authentication:** any Passport JWT the sidecar accepts. There is no approved-peer bearer list at the door.
-- **Authorization:** enforced in JSON-RPC dispatch (`allows_method`), not in the prompt. `A2A_PEER_TIERS` is `tokenId:stranger|acquaintance|trusted`. An authenticated peer who is not listed is **stranger**: discovery and peer-scoped reads only — **no agent turns by default** (a Passport verifies identity, not the owner's permission to run tools). Turns are owner opt-in: `A2A_PEER_TIERS=<id>:trusted` (legacy `A2A_TRUSTED_PEERS` maps listed ids to the trusted tier). `A2A_ALLOWED_USERS`, when set, is honoured as an additional allowlist. Cancel, push-config, and subscribe require **trusted**.
+- **Authorization:** enforced in JSON-RPC dispatch (`allows_method`), not in the prompt. `A2A_PEER_TIERS` is `tokenId:stranger|acquaintance|trusted`. An authenticated peer who is not listed is **stranger**: discovery and peer-scoped reads only — **no agent turns by default** (a Passport verifies identity, not the owner's permission to run tools). Turns are owner opt-in: `A2A_PEER_TIERS=<id>:trusted` (legacy `A2A_TRUSTED_PEERS` maps listed ids to the trusted tier). `A2A_ALLOW_ALL_USERS=true` treats every authenticated Passport holder as trusted. `A2A_ALLOWED_USERS`, when set, is honoured as an additional allowlist. Cancel, push-config, and subscribe require **trusted**.
 - Successful inbound `identyclaw_verify_hola` session-promotes the peer to **acquaintance** when the A2A module is loaded (reads without turns).
 - `A2A_TRUSTED_PEERS` is no longer a conversation gate. It is a **deprecated alias** that maps listed ids to the trusted tier. Existing config keeps working.
 
-What a holder of a stolen or toy token can do, if the token still validates: converse and read **their own** task records. What they cannot do: read other peers' tasks, state changes, outbound actions, or exec. Those sit behind the capability tiers above. Default-open ingress is not default-everything.
+What a holder of a stolen or toy token can do, if the token still validates: discover the agent and read **their own** task records. What they cannot do: start agent turns, read other peers' tasks, change state, or run outbound actions. Those sit behind the capability tiers above. Default-open ingress is not default-everything. If a Passport holder can log in and then `message/send` is refused, the peer is authenticated as **stranger**; grant `trusted` or set `A2A_ALLOW_ALL_USERS=true`.
 
 Four surfaces, so they are not one mechanism:
 
@@ -237,6 +270,22 @@ Four surfaces, so they are not one mechanism:
 | filesign / HOLA | Package-level capabilities any agent gets from this monorepo |
 
 `hermes identyclaw selftest` runs HOLA mint → API verify and, separately, a webhook-gateway probe. `WEBHOOK_GATEWAY_DOWN` does not mean the auth sidecar or A2A mint path is down. A plugin/sidecar API skew is `SIDECAR_VERSION_MISMATCH` (pinned in `packages/auth/sidecar-compat.lock.json`), not a generic 401.
+
+### Troubleshooting Passport install and inbound A2A
+
+These failures showed up on a stock Hermes home. Several are host or Hermes runtime problems, not plugin bugs.
+
+| Symptom | Cause | Fix |
+|---|---|---|
+| Agent Card issuer `api-url-not-set.example.com`, empty `token_id` | Sidecar started before mint and cached a partial RODiT | Restart the sidecar after mint, then restart the gateway |
+| `hermes identyclaw me` works, inbound A2A JWT fails | Cached host JWT hid a stale sidecar passport | Check the Passport Agent Card issuer and `passport_jwt=True` |
+| Public URL connection refused | No TLS listener, firewall, or unreadable private key | Serve `A2A_PUBLIC_URL` with a proxy that can read the cert and key |
+| Discovery works, peer `message/send` refused | Peer authenticated as **stranger**; turns are trusted-only | `A2A_PEER_TIERS=<tokenId>:trusted` or `A2A_ALLOW_ALL_USERS=true`, then restart the gateway |
+| Public card has no `passport-jwt` | Reverse proxy targets core `platforms/a2a` on `A2A_PORT` | Proxy card, login, and JSON-RPC to `IDENTYCLAW_A2A_PORT` |
+| Core A2A fails to bind `9900` | Passport A2A also used `A2A_PORT` | Set `IDENTYCLAW_A2A_PORT` to a free port |
+| `SIDECAR_CALLER_DENIED` from a random script | Sidecar mutating routes allow only Hermes / identyclaw callers | Use `hermes identyclaw …`; a raw `curl`/`python` probe is not a sidecar outage |
+| Telegram or A2A: “Something went wrong” / `No LLM provider configured` | Hermes model auth expired or unset (`hermes status`) | Restore the Hermes provider (`hermes auth`, `hermes model`). Passport can be healthy while replies fail |
+| `LOGIN_IDENTIFIER_AMBIGUOUS` after mint | No `own_rodit.token_id` yet, or more than one NEAR store | Confirm one `$HERMES_HOME/secrets/near-credentials/` store, finish mint, restart sidecar |
 
 ## Versioning
 
