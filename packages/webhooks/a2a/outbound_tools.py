@@ -57,6 +57,43 @@ def clear_peer_jwt_cache(peer_url: str = "") -> None:
         return
     _peer_jwt_cache.pop(base, None)
 
+def a2a_agents_entry_error(name: str, entry: Any) -> Optional[str]:
+    """Reject flat-string (or otherwise non-object) ``a2a_agents`` values.
+
+    Core ``_peer_from_entry`` calls ``entry.get(...)`` and raises
+    ``AttributeError`` on ``name: https://...``. Passport calls must fail
+    with an explicit nested-object error instead.
+    """
+    peer = (name or "").strip() or "<peer>"
+    if isinstance(entry, str):
+        url = entry.strip() or "https://peer.example"
+        return (
+            f"Error: a2a_agents.{peer} is a flat URL string. "
+            "Each peer must be a nested object with a url field, for example:\n"
+            f"a2a_agents:\n  {peer}:\n    url: {url}"
+        )
+    if entry is not None and not isinstance(entry, dict):
+        return (
+            f"Error: a2a_agents.{peer} must be a nested object with a url field, "
+            f"got {type(entry).__name__}."
+        )
+    return None
+
+
+def first_a2a_agents_config_error() -> Optional[str]:
+    """Return the first invalid ``a2a_agents`` entry, if any."""
+    peers = _configured_peers() or {}
+    if not isinstance(peers, dict):
+        return (
+            "Error: a2a_agents must be a mapping of peer names to nested "
+            "objects with a url field."
+        )
+    for name, entry in peers.items():
+        if err := a2a_agents_entry_error(str(name), entry):
+            return err
+    return None
+
+
 def _resolve_configured_peer(agent: str) -> Optional[dict]:
     """Resolve only named peers from config ``a2a_agents`` (never raw URLs)."""
     name = (agent or "").strip()
@@ -64,8 +101,13 @@ def _resolve_configured_peer(agent: str) -> Optional[dict]:
         return None
     if name.startswith(("http://", "https://")):
         return None
-    entry = _configured_peers().get(name)
+    peers = _configured_peers() or {}
+    if not isinstance(peers, dict):
+        return None
+    entry = peers.get(name)
     if not entry:
+        return None
+    if not isinstance(entry, dict):
         return None
     return _peer_from_entry(
         entry,
@@ -279,6 +321,8 @@ def identyclaw_a2a_discover(args: dict, **kwargs: Any) -> str:
 
 
 def identyclaw_a2a_list(args: dict, **kwargs: Any) -> str:
+    if err := first_a2a_agents_config_error():
+        return err
     return _core_a2a_list(args, **kwargs)
 
 
@@ -297,11 +341,14 @@ def identyclaw_a2a_call(args: dict, **_: Any) -> str:
             "Error: pass a configured peer name from a2a_agents, not a raw URL. "
             "Passport login is minted only for allowlisted peers."
         )
+    if err := first_a2a_agents_config_error():
+        return err
     peer = _resolve_configured_peer(agent)
     if not peer or not peer.get("url"):
         return (
             f"Error: unknown agent '{agent}'. Configure it under 'a2a_agents' in config.yaml "
-            "(name → url). Raw URLs are not accepted for Passport minting."
+            "as a nested object with a url field "
+            f"(a2a_agents.{agent}.url). Raw URLs are not accepted for Passport minting."
         )
     try:
         reply, reply_ctx, state = _send_task(agent, peer, message, context_id)
@@ -354,6 +401,8 @@ def identyclaw_a2a_orchestrate(args: dict, **_: Any) -> str:
         return "Error: 'message' is required."
     if not capability:
         return "Error: 'capability' is required (or use '*' for all peers)."
+    if err := first_a2a_agents_config_error():
+        return err
     if not (matches := _match_peers_by_capability(capability)):
         return f"Error: no configured peers advertise capability '{capability}'."
 

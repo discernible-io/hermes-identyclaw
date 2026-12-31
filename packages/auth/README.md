@@ -94,6 +94,9 @@ Sidecar clients read `IDENTYCLAW_SIDECAR_TOKEN` via Hermes `secret_scope` (then 
 token file). Non-loopback `IDENTYCLAW_AUTH_HOST` requires
 `IDENTYCLAW_AUTH_HOST_ALLOW_NON_LOOPBACK=true`. Verify tools allowlist `--base` the
 same way login does (`IDENTYCLAW_BASE_URL` / `IDENTYCLAW_ALLOWED_BASE_URLS`).
+After adding a base to `IDENTYCLAW_ALLOWED_BASE_URLS` in `$HERMES_HOME/.env`,
+restart the auth sidecar (`hermes identyclaw sidecar stop` then
+`hermes identyclaw sidecar start`) so the Node process reloads the list.
 
 Host API sessions (login, `New-Token` renewal, 401 re-login) are owned by
 `@rodit/rodit-auth-be` `RoditClient`; tokens persist in

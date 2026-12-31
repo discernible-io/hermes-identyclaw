@@ -70,10 +70,14 @@ other clients (it still returns `timestamp` / `timestamp_iso` / `nonce` from
 `createLoginTimestampChallenge()`). Both sides of a peer login need the
 11.0.0+ sidecar.
 
-Passport A2A tools: `identyclaw_a2a_*`. Stranger tier may converse; `tasks/get` and
-`tasks/list` are **peer-scoped** (only the caller's tasks). Cancel / push-config /
-subscribe stay trusted-only. Successful inbound `identyclaw_verify_hola` session-promotes
-the peer to acquaintance when the A2A module is loaded.
+Passport A2A tools: `identyclaw_a2a_*`. Stranger tier may discover the card
+and read **peer-scoped** `tasks/get` / `tasks/list` (only the caller's tasks).
+Agent turns (`message/send`) stay trusted-only. Cancel / push-config /
+subscribe stay trusted-only. An `ERR_UNTRUSTED_PEER` refusal logs the peer
+identity and method. The Agent Card includes
+`extensions.identyclaw.passport_token_id`. `a2a_agents` entries must be nested
+objects with a `url` field. Successful inbound `identyclaw_verify_hola`
+session-promotes the peer to acquaintance when the A2A module is loaded.
 
 <!-- discernible-io:product-links -->
 ## Links

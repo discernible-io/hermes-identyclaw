@@ -17,11 +17,19 @@ The check runs **before any network traffic**:
 
 ```
 { "ok": false,
-  "error": "baseUrl not allowed (use IDENTYCLAW_BASE_URL / IDENTYCLAW_ALLOWED_BASE_URLS): https://…",
+  "error": "baseUrl not allowed (use IDENTYCLAW_BASE_URL / IDENTYCLAW_ALLOWED_BASE_URLS): https://…. After adding the base to IDENTYCLAW_ALLOWED_BASE_URLS in $HERMES_HOME/.env, restart the auth sidecar: hermes identyclaw sidecar stop && hermes identyclaw sidecar start",
   "exit_code": 1 }
 ```
 
 Error code: `BASE_URL_NOT_ALLOWED`.
+
+After you add a base, put the new comma-list in `$HERMES_HOME/.env` and
+restart the auth sidecar so the Node process reloads the allowlist:
+
+```bash
+hermes identyclaw sidecar stop
+hermes identyclaw sidecar start
+```
 
 ## Why it exists (do not weaken it)
 
@@ -67,9 +75,12 @@ surfaces** (verified 2026-12-10 on dedalo43):
 | Host default profile | host-side CLI runs / operator verification | `~/.hermes/.env` |
 
 A gateway **restart** is required for the first two to take effect (env is
-read at process start). Miss the `docker_env` surface and every sandbox
-session needs a manual `export` — the per-session friction this doc exists
-to end.
+read at process start). The auth sidecar also reads
+`IDENTYCLAW_ALLOWED_BASE_URLS` at process start, so after editing
+`$HERMES_HOME/.env` run `hermes identyclaw sidecar stop` then
+`hermes identyclaw sidecar start`. Miss the `docker_env` surface and every
+sandbox session needs a manual `export` — the per-session friction this
+doc exists to end.
 
 ## Why it must stay operator-only
 

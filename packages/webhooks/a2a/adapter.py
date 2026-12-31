@@ -27,6 +27,31 @@ logger = logging.getLogger(__name__)
 _PLATFORM_NAME = "identyclaw_a2a"
 
 
+def log_untrusted_peer_refusal(identity: str, method: str) -> None:
+    """Owner-visible record of a stranger-tier (or otherwise untrusted) method refusal."""
+    logger.warning(
+        "IdentyClaw A2A: ERR_UNTRUSTED_PEER refused peer %r for method %r",
+        identity,
+        method,
+    )
+
+
+def publish_passport_token_id(ident: dict) -> None:
+    """Bind the Agent Card to this host's Passport token id from the auth sidecar."""
+    try:
+        from . import sidecar_client
+
+        passport = sidecar_client.own_passport() or {}
+        token_id = str(passport.get("token_id") or "").strip()
+        if token_id:
+            ident["passport_token_id"] = token_id
+    except Exception:
+        logger.warning(
+            "IdentyClaw A2A: could not read passport_token_id from auth sidecar",
+            exc_info=True,
+        )
+
+
 class IdentyClawA2ARequestHandler(A2ARequestHandler):
     """Extends bundled handler with RODiT login routes + tiered authz."""
 
@@ -187,6 +212,8 @@ class IdentyClawA2ARequestHandler(A2ARequestHandler):
         for failed, http, code, msg in checks:
             if failed():
                 # Do not mutate core protocol.metrics (catalog "no core override").
+                if code == protocol.ERR_UNTRUSTED_PEER:
+                    log_untrusted_peer_refusal(identity, method)
                 return self._error(http, req_id, code, msg)
         agent = route["agent"]
         if handler_name == "_rpc_message_send":
@@ -325,6 +352,7 @@ class IdentyClawA2AAdapter(A2AAdapter):
                 "login": "/api/login",
                 "self_issued": True,
             }
+        publish_passport_token_id(ident)
         card["securitySchemes"] = {"bearer": {"type": "http", "scheme": "bearer"}}
         card["security"] = [{"bearer": []}]
         return card

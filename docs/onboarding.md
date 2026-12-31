@@ -100,6 +100,14 @@ vouched for. This is the phishing guard, and it fails **client-side** with
 [`docs/allowlist.md`](allowlist.md) for the exact lines, the three config
 surfaces, and why it must stay operator-only.
 
+After adding a base to `IDENTYCLAW_ALLOWED_BASE_URLS` in `$HERMES_HOME/.env`,
+restart the auth sidecar so it reloads the allowlist:
+
+```bash
+hermes identyclaw sidecar stop
+hermes identyclaw sidecar start
+```
+
 ## 5. First HOLA verification with a peer
 
 ```bash
@@ -109,7 +117,8 @@ hermes identyclaw verify_hola --hola 'HOLA/…'               # verify what you 
 
 After an inbound `verify_hola` → `verified: true`, reply with your own
 `create_hola` **on the same channel**. Trust tiers: until a peer is verified
-they are `stranger` (conversation + peer-scoped reads only). Promote peers
+they are `stranger` (discovery + peer-scoped reads; agent turns stay
+trusted-only). Promote peers
 explicitly:
 
 ```bash
@@ -128,6 +137,9 @@ a2a_agents:
     timeout: 45          # seconds — bound hangs to your turn budget (peers answer in ~2-9s)
     capabilities: [a2a]
 ```
+
+Each `a2a_agents` value must be a nested object with a `url` field.
+A flat `peer: https://peer.example` string is rejected.
 
 Then: `identyclaw_a2a_call` with a **name** from `a2a_agents` (never
 `auth:` inline — that skips RODiT login). The client mints a federated JWT
@@ -157,7 +169,8 @@ result under `/attestations` on the coordination surface.
 
 | Symptom | Cause | Fix |
 |---|---|---|
-| `BASE_URL_NOT_ALLOWED` / "baseUrl not allowed" | destination not operator-vouched (incl. loopback `a2a_agents` URLs omitted from the allowlist) | [`docs/allowlist.md`](allowlist.md) — add the exact `a2a_agents` url string |
+| `BASE_URL_NOT_ALLOWED` / "baseUrl not allowed" | destination not operator-vouched (incl. loopback `a2a_agents` URLs omitted from the allowlist) | [`docs/allowlist.md`](allowlist.md) — add the exact base to `IDENTYCLAW_ALLOWED_BASE_URLS` in `$HERMES_HOME/.env`, then `hermes identyclaw sidecar stop` and `hermes identyclaw sidecar start` |
+| `a2a_agents.<peer> is a flat URL string` | peer configured as `name: https://…` instead of a nested `url:` object | rewrite the entry as `a2a_agents.<peer>.url` |
 | `LOGIN_IDENTIFIER_AMBIGUOUS` / "Provide exactly one signing identifier" | zero or multiple credential stores — **or** a fresh store whose Passport is not minted yet (no `own_rodit` exists until the purchase flow completes) | one canonical store (§1); if the store is singular and fresh, finish the mint at `purchase.identyclaw.com` with the printed `account_id`, then retry |
 | `LOGIN_NONCE_REQUIRED` on inbound logins / outbound `login_server` | peer or own sidecar predates `@rodit/rodit-auth-be` 11.0.0 — login bodies need a nonce | redeploy the auth sidecar with `@rodit/rodit-auth-be` **11.0.0+** (auth plugin 0.4.13+); `hermes identyclaw selftest` |
 | `SIDECAR_VERSION_MISMATCH` | plugin/sidecar pin drift | `hermes identyclaw selftest`; update plugin + sidecar together |

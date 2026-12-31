@@ -132,11 +132,12 @@ Upgrade from the old overlay:
 
 Then:
 
-- Inbound Passport A2A uses JWTs; identity = `token_id`. A valid JWT may converse. It may not change state.
-- Default tier for an authenticated peer who is not listed is **stranger** (conversation / discovery / read-only). Cancel, push-config, and subscribe require **trusted** (`A2A_PEER_TIERS`). Enforcement is in tool dispatch, not the prompt.
+- Inbound Passport A2A uses JWTs; identity = `token_id`. A valid JWT may discover the card and read peer-scoped tasks. Agent turns require **trusted**.
+- Default tier for an authenticated peer who is not listed is **stranger** (discovery / peer-scoped reads). `message/send`, cancel, push-config, and subscribe require **trusted** (`A2A_PEER_TIERS`). Enforcement is in tool dispatch, not the prompt. Untrusted-peer refusals are logged with the peer identity and method.
 - `A2A_TRUSTED_PEERS` is a deprecated alias: listed ids become tier `trusted`. It is not a conversation allowlist.
 - Peers login at `POST /api/login`. This plugin self-issues timestamp + nonce; `GET /api/login/timestamp` is for other clients and clock-skew fallback
-- Outbound: `identyclaw_a2a_call` with a **name** from `a2a_agents` (omit `auth:`)
+- Outbound: `identyclaw_a2a_call` with a **name** from `a2a_agents` (omit `auth:`). Each entry is a nested object with `url:`; a flat `name: https://…` string is rejected.
+- After adding a federated base to `IDENTYCLAW_ALLOWED_BASE_URLS` in `$HERMES_HOME/.env`, restart the auth sidecar: `hermes identyclaw sidecar stop` then `hermes identyclaw sidecar start`.
 - `hermes identyclaw selftest` names which leg failed. A dead webhook gateway is not an A2A or sidecar failure.
 - Signed webhooks: `/hooks/wake`, `/hooks/agent`
 - Tool: `send_rodit_webhook` (never invent signatures)

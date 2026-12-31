@@ -176,7 +176,9 @@ export function assertAllowedApiBaseUrl(url) {
   const allowed = allowedApiBaseUrls();
   if (!allowed.includes(base)) {
     const err = new Error(
-      `baseUrl not allowed (use IDENTYCLAW_BASE_URL / IDENTYCLAW_ALLOWED_BASE_URLS): ${base}`
+      `baseUrl not allowed (use IDENTYCLAW_BASE_URL / IDENTYCLAW_ALLOWED_BASE_URLS): ${base}. ` +
+        "After adding the base to IDENTYCLAW_ALLOWED_BASE_URLS in $HERMES_HOME/.env, " +
+        "restart the auth sidecar: hermes identyclaw sidecar stop && hermes identyclaw sidecar start"
     );
     err.code = "BASE_URL_NOT_ALLOWED";
     err.status = 400;

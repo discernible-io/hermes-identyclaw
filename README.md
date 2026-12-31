@@ -214,7 +214,7 @@ curl -fsS http://127.0.0.1:9901/api/login/timestamp
 
 `selftest` reports sidecar, API, webhook, and HOLA results separately. HOLA mint succeeds after the Passport from step 3 exists. `WEBHOOK_GATEWAY_DOWN` means the hooks listener on `9911` is down. The auth sidecar is the process on `9910`. **`selftest` does not prove Passport A2A.**
 
-The Passport Agent Card must include `extensions.identyclaw.auth` = `passport-jwt`, issuer `https://api.identyclaw.com`, audience = this NEAR `account_id`, `login.timestamp` / `login.login`, and `login.self_issued` = true. After the sidecar restart, `hermes identyclaw me` should show the Passport `tokenId`. Direct A2A from this plugin mints its own timestamp and nonce and POSTs `/api/login`. `GET /api/login/timestamp` remains for other clients and must still return `timestamp`, `timestamp_iso`, and a `nonce`. An unauthenticated JSON-RPC POST to the Passport port must return `401`. Probe the public URL from **another host**; same-host checks of `A2A_PUBLIC_URL` can fail or succeed for NAT hairpin reasons that do not match the internet path.
+The Passport Agent Card must include `extensions.identyclaw.auth` = `passport-jwt`, issuer `https://api.identyclaw.com`, audience = this NEAR `account_id`, `extensions.identyclaw.passport_token_id` = this Passport `tokenId`, `login.timestamp` / `login.login`, and `login.self_issued` = true. After the sidecar restart, `hermes identyclaw me` should show the Passport `tokenId`. Direct A2A from this plugin mints its own timestamp and nonce and POSTs `/api/login`. `GET /api/login/timestamp` remains for other clients and must still return `timestamp`, `timestamp_iso`, and a `nonce`. An unauthenticated JSON-RPC POST to the Passport port must return `401`. Probe the public URL from **another host**; same-host checks of `A2A_PUBLIC_URL` can fail or succeed for NAT hairpin reasons that do not match the internet path.
 
 Gateway log line to confirm after restart:
 
@@ -390,7 +390,7 @@ These failures showed up on a stock Hermes home. Several are host or Hermes runt
 | Agent Card issuer `api-url-not-set.example.com`, empty `token_id` | Sidecar started before mint and cached a partial RODiT | Restart the sidecar after mint, then restart the gateway |
 | `hermes identyclaw me` works, inbound A2A JWT fails | Cached host JWT hid a stale sidecar passport | Check the Passport Agent Card issuer and `passport_jwt=True` |
 | Public URL connection refused | No TLS listener, firewall, or private key unreadable by the Hermes user | Serve `A2A_PUBLIC_URL` with a user TLS proxy; keep `privkey.pem` owned by that user, mode `600` |
-| Discovery works, peer `message/send` refused | Peer authenticated as **stranger**; turns are trusted-only | `A2A_PEER_TIERS=<tokenId>:trusted` or `A2A_ALLOW_ALL_USERS=true`, then restart the gateway |
+| Discovery works, peer `message/send` refused | Peer authenticated as **stranger**; turns are trusted-only. Gateway log names the peer identity and method on `ERR_UNTRUSTED_PEER` | `A2A_PEER_TIERS=<tokenId>:trusted` or `A2A_ALLOW_ALL_USERS=true`, then restart the gateway |
 | Public card has no `passport-jwt` | Reverse proxy targets core `platforms/a2a` on `A2A_PORT` | Proxy card, login, and JSON-RPC to `IDENTYCLAW_A2A_PORT` |
 | Core A2A fails to bind `9900` | Passport A2A also used `A2A_PORT` | Set `IDENTYCLAW_A2A_PORT` to a free port |
 | `SIDECAR_CALLER_DENIED` from a random script | Sidecar mutating routes allow only Hermes / identyclaw callers | Use `hermes identyclaw …`; a raw `curl`/`python` probe is not a sidecar outage |
@@ -408,9 +408,9 @@ Each package has its own `plugin.yaml` version. Catalog pins the monorepo **git 
 
 | Package | Version |
 |---------|---------|
-| auth | 0.4.28 |
-| webhooks (+ A2A) | 0.3.10 |
-| a2a (source) | 0.3.11 |
+| auth | 0.4.29 |
+| webhooks (+ A2A) | 0.3.11 |
+| a2a (source) | 0.3.12 |
 | presence | 0.1.6 |
 
 ## Backlog

@@ -22,11 +22,16 @@ a2a_agents:
 ```
 
 Outbound calls are **name-based**: `identyclaw_a2a_call` with a name from
-`a2a_agents`. Never inline `auth:` — that skips RODiT login. Your
-destination must be allowlisted (see `allowlist.md`) — the mint fails with
-`BASE_URL_NOT_ALLOWED` otherwise, before any traffic. The plugin mints its
-own login timestamp and nonce; you do not fetch the peer
-`/api/login/timestamp` for a direct A2A call.
+`a2a_agents`. Each entry must be a nested object with a `url` field
+(`hermes config set a2a_agents.<peer>.url <url>`). A flat
+`peer: https://peer.example` string is rejected. Never inline `auth:` —
+that skips RODiT login. Your destination must be allowlisted (see
+`allowlist.md`) — the mint fails with `BASE_URL_NOT_ALLOWED` otherwise,
+before any traffic. After editing the allowlist in `$HERMES_HOME/.env`,
+restart the auth sidecar (`hermes identyclaw sidecar stop` then
+`hermes identyclaw sidecar start`). The plugin mints its own login
+timestamp and nonce; you do not fetch the peer `/api/login/timestamp` for
+a direct A2A call.
 
 ### 2. Mint the federated session (or let the tool do it)
 
