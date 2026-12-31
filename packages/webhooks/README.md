@@ -33,6 +33,7 @@ bash "$HERMES_HOME/plugins/identyclaw-auth/scripts/install-stock-hermes.sh" \
 |----------|---------|------|
 | `extra.port` or `IDENTYCLAW_HOOKS_PORT` | `9911` | Listen for `/hooks/*` (`extra` wins) |
 | `extra.host` or `IDENTYCLAW_HOOKS_HOST` | `127.0.0.1` | Bind host (`extra` wins; use `0.0.0.0` behind nginx) |
+| `IDENTYCLAW_HOOKS_ALLOWED_USERS` | unset (default-deny) | Gateway allowlist of sidecar-verified webhook signer ids (NEAR account hex, comma-separated, or `*`). The adapter answers HTTP 200 after signature verification; an unset allowlist then drops the event as `Unauthorized user` and it never reaches the agent session. Sender-side reports (`testhola` `webhookDelivery.delivered`, Atelier `push.recent` `delivered`) mean the HTTP round-trip succeeded. They do not mean the agent consumed the hook. |
 | `IDENTYCLAW_AUTH_PORT` | `9910` | Auth sidecar |
 | `IDENTYCLAW_AUTH_HOST` | `127.0.0.1` | Sidecar host (non-loopback needs `IDENTYCLAW_AUTH_HOST_ALLOW_NON_LOOPBACK=true`) |
 | `IDENTYCLAW_A2A_PORT` / `A2A_PORT` / `A2A_HOST` / `A2A_PUBLIC_URL` | unset / `9900` / loopback / — | Passport A2A listener. Prefer `IDENTYCLAW_A2A_PORT` when core `platforms/a2a` also binds `A2A_PORT`. |

@@ -32,7 +32,7 @@
 - Registers **two** platforms: `identyclaw_hooks` and `identyclaw_a2a` (beside bundled `platforms/a2a`; tools `identyclaw_a2a_*`, no `tools.override`)
 - Local `/hooks/wake` + `/hooks/agent` (default `127.0.0.1:9911`); outbound `send_rodit_webhook` to https public hosts only (`hook_path` enum wake|agent)
 - Bind prefers profile `config.extra` host/port over env
-- Inbound `user_id` is the verified signer; optional `IDENTYCLAW_HOOKS_ALLOWED_USERS`
+- Inbound `user_id` is the verified signer. `IDENTYCLAW_HOOKS_ALLOWED_USERS` is the gateway allowlist for those signer ids (NEAR account hex, or `*`). Unset default-denies inbound hooks after the adapter answers HTTP 200. Sender `delivered` reports are round-trip-OK only.
 - Treat inbound `/hooks/agent` bodies as untrusted peer content
 - **A2A:** authn-open conversation for any validating Passport JWT; authz via `A2A_PEER_TIERS`
 - Default A2A bind is loopback unless `A2A_HOST` opts in (Passport mode may allow remote bind); Passport mint is human checkout — this plugin does not openly issue Passports

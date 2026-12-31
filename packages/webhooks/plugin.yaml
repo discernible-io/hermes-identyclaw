@@ -1,7 +1,7 @@
 name: identyclaw-webhooks
 label: IdentyClaw Webhooks + Passport A2A
 kind: platform
-version: 0.3.11
+version: 0.3.12
 description: >
   Consolidated IdentyClaw peer platform: RODiT-signed /hooks/wake and
   /hooks/agent (Ed25519 via auth sidecar) plus Passport A2A beside core
@@ -37,7 +37,7 @@ optional_env:
     prompt: "Hooks bind host"
     password: false
   - name: IDENTYCLAW_HOOKS_ALLOWED_USERS
-    description: "Comma-separated allowlist of verified webhook signer ids (NEAR account hex)."
+    description: "Comma-separated allowlist of verified webhook signer ids (NEAR account hex), or *. Unset default-denies inbound hooks at the gateway after the adapter answers 200."
     prompt: "Allowed webhook signer ids"
     password: false
   - name: IDENTYCLAW_SIDECAR_TOKEN

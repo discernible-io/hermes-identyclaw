@@ -165,6 +165,10 @@ IDENTYCLAW_AUTH_PORT=9910
 IDENTYCLAW_BASE_URL=https://api.identyclaw.com
 IDENTYCLAW_HOOKS_PORT=9911
 IDENTYCLAW_HOOKS_HOST=127.0.0.1
+# Required for inbound /hooks/* to reach the agent. Unset default-denies
+# sidecar-verified hooks after the adapter answers HTTP 200.
+# Comma-separated NEAR account hex of expected signers, or * for any verified signer.
+IDENTYCLAW_HOOKS_ALLOWED_USERS=*
 A2A_PORT=9900
 IDENTYCLAW_A2A_PORT=9901   # required when core platforms/a2a also binds A2A_PORT
 A2A_HOST=127.0.0.1
@@ -174,6 +178,8 @@ A2A_PUBLIC_URL=https://your.public.host
 # A2A_PEER_TIERS=<peerTokenId>:trusted
 # A2A_ALLOW_ALL_USERS=true    # every authenticated Passport holder is trusted
 ```
+
+`POST /api/testhola` `webhookDelivery.delivered: true` and Atelier `push.recent` `delivered: 1` mean the peer received HTTP 200. They do not prove the gateway admitted the hook into an agent session. After a live test, confirm the gateway log has no `Unauthorized user: <signer> on identyclaw_hooks`, and that a hooks session actually ran.
 
 Keep hooks and A2A on loopback. Put a TLS reverse proxy in front when peers must reach them from the internet. Bundled Hermes `platforms/a2a` also binds `A2A_PORT` and does **not** speak Passport JWT. Point the public Agent Card, `/api/login/*`, and JSON-RPC at `IDENTYCLAW_A2A_PORT`, and point `/hooks/*` at `IDENTYCLAW_HOOKS_PORT`. Proxying the public URL to core `9900` publishes a card with no `extensions.identyclaw.auth=passport-jwt`.
 
@@ -301,6 +307,7 @@ IDENTYCLAW_AUTH_PORT=9910
 IDENTYCLAW_BASE_URL=https://api.identyclaw.com
 IDENTYCLAW_HOOKS_PORT=9911
 IDENTYCLAW_HOOKS_HOST=127.0.0.1
+IDENTYCLAW_HOOKS_ALLOWED_USERS=*
 A2A_PORT=9900
 IDENTYCLAW_A2A_PORT=9901
 A2A_HOST=127.0.0.1
@@ -397,6 +404,7 @@ These failures showed up on a stock Hermes home. Several are host or Hermes runt
 | Telegram or A2A: “Something went wrong” / `No LLM provider configured` | Hermes model auth expired or unset (`hermes status`) | Restore the Hermes provider (`hermes auth`, `hermes model`). Passport can be healthy while replies fail |
 | `LOGIN_IDENTIFIER_AMBIGUOUS` after mint | No `own_rodit.token_id` yet, or more than one NEAR store | Confirm one `$HERMES_HOME/secrets/near-credentials/` store, finish mint, restart sidecar |
 | Federated login to Atelier succeeded, then the agent asks for an Agent Card or stdio MCP | The host treated a workshop API as an A2A agent webhook | Login is the connection. Read `/skill.md`, call `/v1/tip`, and keep Atelier off `a2a_agents` |
+| Sender reports webhook delivered, agent never sees the hook | `IDENTYCLAW_HOOKS_ALLOWED_USERS` unset; adapter returned 200 after sidecar verify, gateway default-denied the signer | Set the signer allowlist (NEAR account hex, or `*`), restart the gateway, and treat sender `delivered` as round-trip-OK only |
 | `hermes: command not found` on a container host | The CLI lives in the image, not on the host `PATH` | `docker exec hermes hermes …` or `podman exec hermes hermes …` |
 | `Skipped Node deps` after `plugins install` | Auth plugin Node sidecar packages were not installed | Run `hermes identyclaw install-deps` in the same environment |
 | Gateway exits during `plugins install` in Podman | Default `--pids-limit=2048` is too low for git/uv/npm fan-out | Recreate the container with `--pids-limit=8192` |
@@ -408,8 +416,8 @@ Each package has its own `plugin.yaml` version. Catalog pins the monorepo **git 
 
 | Package | Version |
 |---------|---------|
-| auth | 0.4.29 |
-| webhooks (+ A2A) | 0.3.11 |
+| auth | 0.4.30 |
+| webhooks (+ A2A) | 0.3.12 |
 | a2a (source) | 0.3.12 |
 | presence | 0.1.6 |
 

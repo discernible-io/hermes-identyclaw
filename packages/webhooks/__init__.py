@@ -67,6 +67,10 @@ def interactive_setup() -> None:
         ("A2A_PORT", "A2A listen port (default 9900)"),
         ("A2A_HOST", "A2A bind host (e.g. 0.0.0.0 behind nginx)"),
         ("A2A_PEER_TIERS", "tokenId:tier map (stranger|acquaintance|trusted)"),
+        (
+            "IDENTYCLAW_HOOKS_ALLOWED_USERS",
+            "Webhook signer allowlist (NEAR account hex, comma-separated, or *)",
+        ),
     ):
         cur = get_env_value(env) or ""
         value = prompt(label, default=cur)
@@ -118,7 +122,9 @@ def register(ctx) -> None:
             install_hint=(
                 "Requires identyclaw-auth plugin + sidecar "
                 "(`hermes identyclaw sidecar start`, health on :9910). "
-                "Optional IDENTYCLAW_HOOKS_ALLOWED_USERS allowlists signer ids."
+                "Set IDENTYCLAW_HOOKS_ALLOWED_USERS to the verified signer ids "
+                "(NEAR account hex, or *). Unset default-denies inbound hooks "
+                "after the adapter answers 200."
             ),
             setup_fn=interactive_setup,
             emoji="\U0001f517",

@@ -17,6 +17,8 @@ from gateway.config import Platform
 from gateway.platforms.base import BasePlatformAdapter, SendResult
 from gateway.platforms.event import MessageEvent, MessageType
 
+from .hooks_allowlist import hooks_allowed_users, hooks_signer_admitted
+
 logger = logging.getLogger(__name__)
 
 _DEFAULT_PORT = 9911
@@ -157,6 +159,7 @@ class HooksRequestHandler(BaseHTTPRequestHandler):
             self.adapter.enqueue_wake(
                 wake["text"], wake.get("mode") or "now", user_id=signer_id
             )
+            self.adapter.note_verified_dispatch("/hooks/wake", signer_id)
             return self._json(
                 200,
                 {
@@ -171,6 +174,7 @@ class HooksRequestHandler(BaseHTTPRequestHandler):
         # /hooks/agent — untrusted inbound event into gateway session
         text = _agent_text(raw)
         self.adapter.enqueue_agent_event(text, raw, user_id=signer_id)
+        self.adapter.note_verified_dispatch("/hooks/agent", signer_id)
         return self._json(
             200,
             {
@@ -270,7 +274,29 @@ class IdentyClawHooksAdapter(BasePlatformAdapter):
         self._server_thread.start()
         self._mark_connected()
         logger.info("identyclaw-hooks: listening on http://%s:%s", self.host, self.port)
+        if not hooks_allowed_users() and not hooks_signer_admitted("*"):
+            logger.warning(
+                "identyclaw-hooks: IDENTYCLAW_HOOKS_ALLOWED_USERS is unset; "
+                "the gateway default-denies sidecar-verified inbound hooks "
+                "after the adapter answers 200. Set the signer allowlist "
+                "(NEAR account hex, or *) in $HERMES_HOME/.env and restart the gateway."
+            )
         return True
+
+    def note_verified_dispatch(self, endpoint: str, signer_id: str) -> None:
+        if hooks_signer_admitted(signer_id):
+            logger.info(
+                "identyclaw-hooks: verified %s from signer %s queued for the gateway",
+                endpoint,
+                signer_id,
+            )
+            return
+        logger.warning(
+            "identyclaw-hooks: verified %s from signer %s will be dropped by the "
+            "gateway user gate (IDENTYCLAW_HOOKS_ALLOWED_USERS); sender still sees HTTP 200",
+            endpoint,
+            signer_id,
+        )
 
     async def disconnect(self) -> None:
         self._mark_disconnected()
