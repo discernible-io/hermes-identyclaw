@@ -191,8 +191,10 @@ cat <<EOF
   #   hermes config set IDENTYCLAW_HOOKS_PORT 9911
   export IDENTYCLAW_AUTH_PORT=9910
   export IDENTYCLAW_HOOKS_PORT=9911
-  # Unset IDENTYCLAW_HOOKS_ALLOWED_USERS default-denies verified inbound hooks.
+  # Unset IDENTYCLAW_HOOKS_ALLOWED_USERS default-denies verified inbound hooks
+  # unless IDENTYCLAW_HOOKS_ALLOW_ALL_USERS=true.
   export IDENTYCLAW_HOOKS_ALLOWED_USERS='*'
+  # export IDENTYCLAW_HOOKS_ALLOW_ALL_USERS=true
 $([ -n "$CHOSEN" ] && echo "  export NEAR_CREDENTIALS_FILE_PATH=$CHOSEN")
 $([ -n "$A2A_PUBLIC_URL_ARG" ] && echo "  export A2A_PUBLIC_URL=$A2A_PUBLIC_URL_ARG")
   hermes plugins enable identyclaw-auth
@@ -269,6 +271,7 @@ cat <<EOF
   IDENTYCLAW_AUTH_PORT=9910
   IDENTYCLAW_HOOKS_PORT=9911
   IDENTYCLAW_HOOKS_ALLOWED_USERS=*          # or comma-separated signer NEAR account hex; unset default-denies
+  # IDENTYCLAW_HOOKS_ALLOW_ALL_USERS=true    # every sidecar-verified signer is admitted
   A2A_PUBLIC_URL=https://your.public.host   # Agent Card / discovery
   A2A_PORT=9900
   A2A_HOST=0.0.0.0

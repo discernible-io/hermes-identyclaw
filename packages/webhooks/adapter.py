@@ -17,7 +17,7 @@ from gateway.config import Platform
 from gateway.platforms.base import BasePlatformAdapter, SendResult
 from gateway.platforms.event import MessageEvent, MessageType
 
-from .hooks_allowlist import hooks_allowed_users, hooks_signer_admitted
+from .hooks_allowlist import hooks_allow_all_users, hooks_allowed_users, hooks_signer_admitted
 
 logger = logging.getLogger(__name__)
 
@@ -274,12 +274,18 @@ class IdentyClawHooksAdapter(BasePlatformAdapter):
         self._server_thread.start()
         self._mark_connected()
         logger.info("identyclaw-hooks: listening on http://%s:%s", self.host, self.port)
-        if not hooks_allowed_users() and not hooks_signer_admitted("*"):
+        if (
+            not hooks_allow_all_users()
+            and not hooks_allowed_users()
+            and not hooks_signer_admitted("*")
+        ):
             logger.warning(
-                "identyclaw-hooks: IDENTYCLAW_HOOKS_ALLOWED_USERS is unset; "
-                "the gateway default-denies sidecar-verified inbound hooks "
-                "after the adapter answers 200. Set the signer allowlist "
-                "(NEAR account hex, or *) in $HERMES_HOME/.env and restart the gateway."
+                "identyclaw-hooks: IDENTYCLAW_HOOKS_ALLOWED_USERS is unset and "
+                "IDENTYCLAW_HOOKS_ALLOW_ALL_USERS is not true; the gateway "
+                "default-denies sidecar-verified inbound hooks after the adapter "
+                "answers 200. Set the signer allowlist (NEAR account hex, or *), "
+                "or set IDENTYCLAW_HOOKS_ALLOW_ALL_USERS=true, in $HERMES_HOME/.env "
+                "and restart the gateway."
             )
         return True
 
@@ -293,7 +299,8 @@ class IdentyClawHooksAdapter(BasePlatformAdapter):
             return
         logger.warning(
             "identyclaw-hooks: verified %s from signer %s will be dropped by the "
-            "gateway user gate (IDENTYCLAW_HOOKS_ALLOWED_USERS); sender still sees HTTP 200",
+            "gateway user gate (IDENTYCLAW_HOOKS_ALLOWED_USERS / "
+            "IDENTYCLAW_HOOKS_ALLOW_ALL_USERS); sender still sees HTTP 200",
             endpoint,
             signer_id,
         )
@@ -308,7 +315,14 @@ class IdentyClawHooksAdapter(BasePlatformAdapter):
                 pass
             self._httpd = None
 
-    async def send(self, chat_id: str, text: str, **kwargs) -> SendResult:
+    async def send(
+        self,
+        chat_id: str,
+        content: str,
+        reply_to: Optional[str] = None,
+        metadata: Optional[dict] = None,
+        **kwargs,
+    ) -> SendResult:
         # Hooks platform is inbound-primary; outbound uses send_rodit_webhook tool.
         return SendResult(success=True, message_id="")
 

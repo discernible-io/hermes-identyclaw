@@ -71,6 +71,10 @@ def interactive_setup() -> None:
             "IDENTYCLAW_HOOKS_ALLOWED_USERS",
             "Webhook signer allowlist (NEAR account hex, comma-separated, or *)",
         ),
+        (
+            "IDENTYCLAW_HOOKS_ALLOW_ALL_USERS",
+            "Admit every sidecar-verified webhook signer? (true/false)",
+        ),
     ):
         cur = get_env_value(env) or ""
         value = prompt(label, default=cur)
@@ -119,12 +123,14 @@ def register(ctx) -> None:
             is_connected=is_connected,
             required_env=[],
             allowed_users_env="IDENTYCLAW_HOOKS_ALLOWED_USERS",
+            allow_all_env="IDENTYCLAW_HOOKS_ALLOW_ALL_USERS",
             install_hint=(
                 "Requires identyclaw-auth plugin + sidecar "
                 "(`hermes identyclaw sidecar start`, health on :9910). "
                 "Set IDENTYCLAW_HOOKS_ALLOWED_USERS to the verified signer ids "
-                "(NEAR account hex, or *). Unset default-denies inbound hooks "
-                "after the adapter answers 200."
+                "(NEAR account hex, or *), or set IDENTYCLAW_HOOKS_ALLOW_ALL_USERS=true "
+                "to admit every sidecar-verified signer. Unset default-denies inbound "
+                "hooks after the adapter answers 200."
             ),
             setup_fn=interactive_setup,
             emoji="\U0001f517",

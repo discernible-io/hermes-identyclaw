@@ -269,6 +269,7 @@ NEAR_CREDENTIALS_FILE_PATH=/home/you/.hermes/secrets/near-credentials/<account>.
 IDENTYCLAW_AUTH_PORT=9910
 IDENTYCLAW_HOOKS_PORT=9911
 IDENTYCLAW_HOOKS_ALLOWED_USERS=*
+# IDENTYCLAW_HOOKS_ALLOW_ALL_USERS=true    # every sidecar-verified signer is admitted
 A2A_PUBLIC_URL=https://your.public.host
 A2A_PORT=9900
 # IDENTYCLAW_A2A_PORT=9901   # use when core platforms/a2a already binds A2A_PORT
