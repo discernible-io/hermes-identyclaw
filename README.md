@@ -419,10 +419,10 @@ Each package has its own `plugin.yaml` version. Catalog pins the monorepo **git 
 
 | Package | Version |
 |---------|---------|
-| auth | 0.4.31 |
-| webhooks (+ A2A) | 0.3.13 |
+| auth | 0.4.32 |
+| webhooks (+ A2A) | 0.3.14 |
 | a2a (source) | 0.3.12 |
-| presence | 0.1.6 |
+| presence | 0.1.7 |
 
 ## Backlog
 
