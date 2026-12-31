@@ -43,6 +43,8 @@ ldconfig -p | grep libatomic.so.1
 
 Check `$HERMES_HOME/secrets/near-credentials/` first. If a NEAR key is already there, keep that store. `install-deps` creates a new implicit account only when the directory has no credentials. Fleet homes that inherit a host account keep that inherited key.
 
+If Hermes runs in the official container (`nousresearch/hermes-agent`), skip the host `PATH` checks and follow [Install in the official Hermes container](#install-in-the-official-hermes-container-docker-or-podman). Inside that image, `$HERMES_HOME` is `/opt/data` (the host bind mount, usually `~/.hermes`).
+
 ### 2. Install the auth plugin and dependencies
 
 ```bash
@@ -74,10 +76,20 @@ hermes identyclaw enroll
 
 `enroll` prints `account_id` and leaves an existing key unchanged. Paste that 64-character hex value at checkout.
 
+In the official container, run the same command through the runtime:
+
+```bash
+docker exec hermes hermes identyclaw enroll
+# Podman:
+podman exec hermes hermes identyclaw enroll
+```
+
 You can also read the live filename:
 
 ```bash
 cat "$HERMES_HOME/secrets/near-credentials/.active"
+# Container:
+docker exec hermes cat /opt/data/secrets/near-credentials/.active
 ```
 
 The `.json` file holds the private key. Keep it on disk. Checkout needs only the `account_id`.
@@ -241,7 +253,82 @@ bash "$HERMES_HOME/plugins/identyclaw-auth/scripts/install-stock-hermes.sh" \
 
 The playbook installs dependencies, starts the sidecar, and prints suggested `.env` lines. Write those lines (step 6), install webhooks if the playbook skipped them, then restart the gateway (step 7).
 
-Longer fleet notes: [`docs/onboarding.md`](docs/onboarding.md).
+### Install in the official Hermes container (Docker or Podman)
+
+Use this path when the gateway runs from `nousresearch/hermes-agent` instead of a host `hermes` binary. The published image already includes Node, `npm`, `git`, and `curl`. Do not install a second Hermes on the host just to run these plugin commands.
+
+1. Create the data directory and start the gateway. Raise the PID limit: plugin install can exhaust Podman's default `2048` and shut the gateway down.
+
+```bash
+mkdir -p ~/.hermes
+docker run -d --name hermes --restart unless-stopped --pids-limit=8192 \
+  -v ~/.hermes:/opt/data \
+  -p 8642:8642 \
+  nousresearch/hermes-agent gateway run
+```
+
+Podman users can substitute `podman` for `docker`. On rootless Podman, leave `PUID`/`PGID` unset unless the container uses `--userns=keep-id`. Mapping Docker-style `PUID=$(id -u)` on rootless Podman remaps `~/.hermes` onto a subordinate UID, after which the host user cannot read the data dir and the gateway can fail with `PermissionError` under `/opt/data/cache`.
+
+2. Install the auth plugin **inside** the running container. `hermes` is not required on the host `PATH`.
+
+```bash
+docker exec hermes hermes plugins install discernible-io/hermes-identyclaw#packages/auth --enable --yes-deps
+docker exec hermes hermes identyclaw install-deps
+```
+
+`--yes-deps` can still print `Skipped Node deps`. That is not a finished install. Always run `install-deps` afterwards. It runs `npm ci` in `/opt/data/plugins/identyclaw-auth` and prints the NEAR `account_id` for minting.
+
+3. Reprint the minting id if needed:
+
+```bash
+docker exec hermes hermes identyclaw enroll
+```
+
+Paste only that `account_id` at [https://purchase.identyclaw.com](https://purchase.identyclaw.com). The private key stays in `/opt/data/secrets/near-credentials/` on the mounted volume.
+
+4. After mint, start the sidecar in the container. Do not install the host systemd sidecar unit for a containerized gateway.
+
+```bash
+docker exec hermes hermes identyclaw sidecar start
+docker exec hermes curl -fsS http://127.0.0.1:9910/health
+docker exec hermes hermes plugins install discernible-io/hermes-identyclaw#packages/webhooks --enable --yes-deps
+```
+
+5. Write the listener variables into the mounted `.env` (`~/.hermes/.env` on the host, `/opt/data/.env` in the container). Keep hooks and Passport A2A on loopback:
+
+```bash
+IDENTYCLAW_AUTH_PORT=9910
+IDENTYCLAW_BASE_URL=https://api.identyclaw.com
+IDENTYCLAW_HOOKS_PORT=9911
+IDENTYCLAW_HOOKS_HOST=127.0.0.1
+A2A_PORT=9900
+IDENTYCLAW_A2A_PORT=9901
+A2A_HOST=127.0.0.1
+A2A_PUBLIC_URL=https://your.public.host
+IDENTYCLAW_ALLOWED_BASE_URLS=https://api.identyclaw.com,https://your.public.host
+```
+
+6. Restart the gateway, then restart the sidecar so it reloads the minted Passport:
+
+```bash
+docker exec hermes hermes gateway restart
+docker exec hermes hermes identyclaw sidecar stop
+docker exec hermes hermes identyclaw sidecar start
+```
+
+7. Put a TLS reverse proxy in front of the public URL. If nginx shares a Podman pod with Hermes, it can reach `127.0.0.1:9911` and `127.0.0.1:9901` on the pod network namespace. Proxy `/hooks/*` to `9911`, and proxy the Agent Card, `/api/login/*`, and JSON-RPC to `9901`, never to core `9900`.
+
+Verify from inside the container, then probe `A2A_PUBLIC_URL` from another host:
+
+```bash
+docker exec hermes hermes plugins list
+docker exec hermes curl -fsS http://127.0.0.1:9910/health
+docker exec hermes curl -fsS http://127.0.0.1:9911/health
+docker exec hermes curl -fsS http://127.0.0.1:9901/.well-known/agent-card.json
+docker exec hermes hermes identyclaw selftest
+```
+
+Replace `docker` with `podman` when that is the runtime. Longer fleet notes: [`docs/onboarding.md`](docs/onboarding.md).
 
 ## Passport interface (product surface)
 
@@ -290,6 +377,10 @@ These failures showed up on a stock Hermes home. Several are host or Hermes runt
 | `SIDECAR_CALLER_DENIED` from a random script | Sidecar mutating routes allow only Hermes / identyclaw callers | Use `hermes identyclaw …`; a raw `curl`/`python` probe is not a sidecar outage |
 | Telegram or A2A: “Something went wrong” / `No LLM provider configured` | Hermes model auth expired or unset (`hermes status`) | Restore the Hermes provider (`hermes auth`, `hermes model`). Passport can be healthy while replies fail |
 | `LOGIN_IDENTIFIER_AMBIGUOUS` after mint | No `own_rodit.token_id` yet, or more than one NEAR store | Confirm one `$HERMES_HOME/secrets/near-credentials/` store, finish mint, restart sidecar |
+| `hermes: command not found` on a container host | The CLI lives in the image, not on the host `PATH` | `docker exec hermes hermes …` or `podman exec hermes hermes …` |
+| `Skipped Node deps` after `plugins install` | Auth plugin Node sidecar packages were not installed | Run `hermes identyclaw install-deps` in the same environment |
+| Gateway exits during `plugins install` in Podman | Default `--pids-limit=2048` is too low for git/uv/npm fan-out | Recreate the container with `--pids-limit=8192` |
+| Host cannot read `~/.hermes` after container start | Rootless Podman + Docker-style `PUID=$(id -u)` remapped the volume | Recreate without `PUID`/`PGID`, or use `--userns=keep-id` with matching IDs |
 
 ## Versioning
 
