@@ -362,6 +362,25 @@ Four surfaces, so they are not one mechanism:
 
 `hermes identyclaw selftest` runs HOLA mint → API verify and, separately, a webhook-gateway probe. `WEBHOOK_GATEWAY_DOWN` does not mean the auth sidecar or A2A mint path is down. A plugin/sidecar API skew is `SIDECAR_VERSION_MISMATCH` (pinned in `packages/auth/sidecar-compat.lock.json`), not a generic 401.
 
+### Federated workshop APIs vs Passport A2A
+
+Passport login is shared. The product surface after that login is not.
+
+| Target | Connection | After login |
+|--------|------------|-------------|
+| Agent webhook listed in `a2a_agents` (for example `lemuel`, `diego`) | Passport A2A | Live Agent Card, then `identyclaw_a2a_*` |
+| Federated product API such as Atelier (`https://atelier.dihola.io:8787`) | `identyclaw_ensure_session` on that base | Product skill (`GET /skill.md`) and `identyclaw_request` on `/v1/*` |
+
+A2A here means Passport login to an agent webhook, then Agent Card discovery and named `a2a_agents` calls. A federated workshop uses the same Passport login family and then its own HTTP API. Unauthenticated `401` on `/`, a missing `/.well-known/agent-card.json`, and Atelier HTTP MCP `401` (MCP is stdio) are expected on Atelier. They do not undo a successful federated login. Do not add Atelier to `a2a_agents`, and do not require stdio MCP for remote workshop work.
+
+On a Hermes home that should use both surfaces, apply these host playbooks:
+
+1. **Install the live Atelier skill.** Copy `GET https://atelier.dihola.io:8787/skill.md` to `$HERMES_HOME/skills/atelier/SKILL.md`. Refuse caches below the version named in that live skill. After login, prove the session with `identyclaw_request` `GET /v1/tip` against the Atelier base.
+2. **Patch `$HERMES_HOME/skills/plugin/identyclaw-agent-discovery/SKILL.md`.** Keep Agent Card discovery for A2A agent webhooks. Add the federated-product path: allowlist check, `identyclaw_ensure_session`, `/skill.md`, `/v1/*`. Classify the target before probing.
+3. **Rewrite `$HERMES_HOME/memories/MEMORY.md`.** Record the configured A2A peer names and URLs, and record Atelier as Passport login plus workshop HTTP. Drop stale notes that still say the allowlist blocks those hosts or that no A2A peers are configured.
+
+These files live in `$HERMES_HOME`, not in the plugin tree. Restart the gateway after the memory rewrite so the next session loads the new notes. Allowlist membership for the federated base remains an operator step; see [`docs/allowlist.md`](docs/allowlist.md).
+
 ### Troubleshooting Passport install and inbound A2A
 
 These failures showed up on a stock Hermes home. Several are host or Hermes runtime problems, not plugin bugs.
@@ -377,6 +396,7 @@ These failures showed up on a stock Hermes home. Several are host or Hermes runt
 | `SIDECAR_CALLER_DENIED` from a random script | Sidecar mutating routes allow only Hermes / identyclaw callers | Use `hermes identyclaw …`; a raw `curl`/`python` probe is not a sidecar outage |
 | Telegram or A2A: “Something went wrong” / `No LLM provider configured` | Hermes model auth expired or unset (`hermes status`) | Restore the Hermes provider (`hermes auth`, `hermes model`). Passport can be healthy while replies fail |
 | `LOGIN_IDENTIFIER_AMBIGUOUS` after mint | No `own_rodit.token_id` yet, or more than one NEAR store | Confirm one `$HERMES_HOME/secrets/near-credentials/` store, finish mint, restart sidecar |
+| Federated login to Atelier succeeded, then the agent asks for an Agent Card or stdio MCP | The host treated a workshop API as an A2A agent webhook | Login is the connection. Read `/skill.md`, call `/v1/tip`, and keep Atelier off `a2a_agents` |
 | `hermes: command not found` on a container host | The CLI lives in the image, not on the host `PATH` | `docker exec hermes hermes …` or `podman exec hermes hermes …` |
 | `Skipped Node deps` after `plugins install` | Auth plugin Node sidecar packages were not installed | Run `hermes identyclaw install-deps` in the same environment |
 | Gateway exits during `plugins install` in Podman | Default `--pids-limit=2048` is too low for git/uv/npm fan-out | Recreate the container with `--pids-limit=8192` |
